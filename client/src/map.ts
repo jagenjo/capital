@@ -10,7 +10,7 @@ import { buildTaxRate } from '../../shared/engine.js';
 import { mayorPanel } from './politics.js';
 import { localPanel } from './local.js';
 import { institutionPanel } from './institutions.js';
-import { gridPrice, lotPrice, quoteBuild, buildCands, terrainAt, isUnlocked, subsidyText, gridFor, GRID_COST } from '../../shared/engine.js';
+import { gridPrice, lotPrice, quoteBuild, buildCands, plantingCost, terrainAt, isUnlocked, subsidyText, gridFor, GRID_COST } from '../../shared/engine.js';
 import { nearestCity } from '../../shared/world.js';
 import { h, money, num, asset, toast } from './util.js';
 import { S, act, companyOf } from './state.js';
@@ -21,7 +21,7 @@ import { harbourTable } from './tabs.js';
 import { askPrice, newPrice, vacantName, buy, mallRentPanel, showOffer } from './realestate.js';
 import { bid, bidInput, orderToast } from './desk.js';
 
-const buildChoice: { product: ProductId | null; grid?: number } = { product: null };
+const buildChoice: { product: ProductId | null; crop?: ProductId; grid?: number } = { product: null };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export const TOPBAR_H = 54, NAV_H = 36, PAD = 8;
@@ -121,7 +121,8 @@ function lotPanel(idx: number): HTMLElement {
   const opts = Object.values(BUILDINGS).filter(d => d.terrain.includes(t) && !(d.type === 'hq' && haveHq));
   const factProduct = goodsPick(PRODUCT_LIST.filter(p => p.kind !== 'raw').map(p => p.id), buildChoice.product ?? 'bread', { city: nearestCity(v.cities, idx), disabled: p => isUnlocked(v.me, p) ? false : 'needs research' });
   factProduct.addEventListener('change', () => { buildChoice.product = factProduct.value as ProductId; });
-  const rawProduct = goodsPick(BUILDINGS.farm.products! as ProductId[], BUILDINGS.farm.products![0] as ProductId);
+  const rawProduct = goodsPick(BUILDINGS.farm.products! as ProductId[], buildChoice.crop ?? BUILDINGS.farm.products![0] as ProductId); rawProduct.addEventListener('change', () => { buildChoice.crop = rawProduct.value as ProductId; S.render(); });
+  const plantOf = (d: { type?: string }) => d.type === 'farm' ? plantingCost(v.market, rawProduct.value as ProductId) : 0; // a farm is planted when it is built
   const cityId = nearestCity(v.cities, idx);
   const cands = [...buildCands({ buildings: Object.fromEntries(v.buildings.map(b => [b.id, b])) }), // your factories' Construction materials, and rivals' that are for sale
     ...v.listings.filter(l => l.product === 'cmaterials' && l.company !== v.me.id).map(l => ({ id: l.building, owner: l.company, price: l.price, qty: l.qty }))];
@@ -133,9 +134,9 @@ function lotPanel(idx: number): HTMLElement {
   const quote = (d: { cost: number; type?: string }) => quoteBuild(v.market.cmaterials.idx, v.me.id, Math.round(d.cost * gridOf(d as { type: string })), cands);
   const taxRate = buildTaxRate(v.cities[cityId]);
   const taxOf = (d: { cost: number; type?: string }) => Math.round((price + quote(d).cost) * taxRate);
-  const totalOf = (d: { cost: number; type?: string }) => price + quote(d).cost + taxOf(d);
+  const totalOf = (d: { cost: number; type?: string }) => price + quote(d).cost + taxOf(d) + plantOf(d);
   /** The price tag of a building: land, the construction of the installation, the city's tax, and the total. */
-  const costLines = (d: { cost: number; type?: string }) => h('div', { class: 'costlines' }, h('span', null, 'Land'), h('b', null, money(price)), h('span', null, 'Installation'), h('b', null, money(quote(d).cost)), h('span', null, 'Taxes ' + (taxRate * 100).toFixed(1).replace(/\.0$/, '') + '%'), h('b', null, money(taxOf(d))), h('span', { class: 'ct' }, 'Total'), h('b', { class: 'ct' }, money(totalOf(d))));
+  const costLines = (d: { cost: number; type?: string }) => h('div', { class: 'costlines' }, h('span', null, 'Land'), h('b', null, money(price)), h('span', null, 'Installation'), h('b', null, money(quote(d).cost)), h('span', null, 'Taxes ' + (taxRate * 100).toFixed(1).replace(/\.0$/, '') + '%'), h('b', null, money(taxOf(d))), ...(d.type === 'farm' ? [h('span', null, 'Planting'), h('b', null, money(plantOf(d)))] : []), h('span', { class: 'ct' }, 'Total'), h('b', { class: 'ct' }, money(totalOf(d))));
   const quoteNote = (d: { cost: number }) => { const q = quote(d), idx = v.market.cmaterials.idx; const pct = Math.round((q.cost / Math.max(1, d.cost * idx) - 1) * 100);
     return h('div', { class: 'note' }, 'Construction: ' + q.units + ' t of Construction materials · ' + (q.source === 'own' ? 'from your own factory ' + pct + '%' : q.source === 'other' ? 'bought from ' + (companyOf(v.listings.find(l => l.building === q.from)?.company ?? '')?.name ?? 'a rival') + ' ' + pct + '%' : 'at the market price (×' + idx.toFixed(2) + ')')); };
   const subFor = (d: { type: string }) => v.subsidies.find(x => x.city === cityId && x.kind === d.type && (!x.product || (d.type === 'factory' && x.product === (factProduct.value as ProductId))));
@@ -146,7 +147,7 @@ function lotPanel(idx: number): HTMLElement {
     TERRAIN_INFO[t].price && opts.length === 0 ? h('div', { class: 'muted' }, 'Nothing can be built on this terrain. Farms need farmland, logging camps forest, mines ore deposits, oil wells oil fields; stores need downtown/suburb.') : h('div', { class: 'col' },
       opts.map(d => h('div', { class: 'row', style: 'border-top:1px solid #e3e3dc;padding-top:6px;flex-wrap:nowrap;align-items:flex-start' },
         facImg(d.type as BuildingType, 80, 52, 'border:1px solid #bbb'),
-        h('div', { class: 'grow', style: 'min-width:0' }, h('b', null, d.type === 'oil' && offshoreMult(t) > 1 ? 'Oil rig' : d.name), h('div', { class: 'note' }, d.desc), (d.type === 'oil' && offshoreMult(t) > 1) || d.type === 'hq' || d.type === 'depot' ? null : areaLine(d.type, idx, false), quoteNote(d), d.type === 'factory' ? h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap' }, free ? h('span', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' }, 'Layout size', gridSel) : h('span', { class: 'note' }, `Layout ${gridFor(t)}×${gridFor(t)} cells (${t === 'u' || t === 'l' ? 'downtown' : 'suburb'})`), factProduct) : null, d.type === 'farm' && rawProduct, (() => { const x = subFor(d); return x ? h('div', { class: 'good', style: 'font-weight:bold' }, '🎁 ' + v.cities[cityId].name + ' offers ' + subsidyText(x)) : null; })()),
+        h('div', { class: 'grow', style: 'min-width:0' }, h('b', null, d.type === 'oil' && offshoreMult(t) > 1 ? 'Oil rig' : d.name), h('div', { class: 'note' }, d.desc), (d.type === 'oil' && offshoreMult(t) > 1) || d.type === 'hq' || d.type === 'depot' ? null : areaLine(d.type, idx, false), quoteNote(d), d.type === 'factory' ? h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap' }, free ? h('span', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' }, 'Layout size', gridSel) : h('span', { class: 'note' }, `Layout ${gridFor(t)}×${gridFor(t)} cells (${t === 'u' || t === 'l' ? 'downtown' : 'suburb'})`), factProduct) : null, d.type === 'farm' && rawProduct, d.type === 'farm' ? h('div', { class: 'note' }, 'It is planted when it is built: the first harvest comes ' + (PRODUCTS[rawProduct.value as ProductId].grow ?? 2) + ' months after it opens, and the crew is paid meanwhile.') : null, (() => { const x = subFor(d); return x ? h('div', { class: 'good', style: 'font-weight:bold' }, '🎁 ' + v.cities[cityId].name + ' offers ' + subsidyText(x)) : null; })()),
         h('div', { class: 'col', style: 'flex:none;align-items:stretch;gap:4px;min-width:150px' },
           h('button', { class: 'primary', style: 'flex:none;white-space:nowrap', disabled: !!pending, title: pending ? 'You already ordered something here: cancel that order first' : undefined, onclick: async () => {
           const product = d.type === 'factory' ? (factProduct.value as ProductId) : d.type === 'farm' ? (rawProduct.value as ProductId) : undefined;

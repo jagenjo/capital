@@ -3,6 +3,7 @@ import { labourMarket } from '../shared/engine.js';
 import { ideas } from '../shared/ideas.js';
 import { localInfo, heldTotal, OFFER_WINDOW, mallInfos, advice, netWorth, maxDebt, overdraftLimit, listings, importPrice, retailRef, cityWage, laborPool, laborUsed, dateOf, rankings } from '../shared/engine.js';
 import type { GameState, View, Building, Customer } from '../shared/types.js';
+import { configRev } from './config.js';
 import { truckShops } from '../shared/logistics.js';
 
 export interface PlayerRec { id: string; name: string; salt: string; hash: string; token: string; companyId: string; lastSeen: number }
@@ -38,7 +39,7 @@ export function buildView(g: GameRec, companyId: string): View {
   return {
     gameId: g.id, gameName: s.settings.name, status: s.finished ? 'finished' : g.paused ? 'paused' : 'running',
     turn: s.turn, date: dateOf(s), settings: s.settings, nextTurnAt: s.finished || g.paused ? null : g.nextTurnAt, serverNow: now, paused: g.paused,
-    cities: s.cities, worldId: g.id, worldRev: s.world?.rev ?? 0, localId: s.companies.find(c => c.local)?.id, customers: customersOf(s, companyId), tileScore: s.tileScore ?? {}, dist: s.dist ?? [],
+    cities: s.cities, worldId: g.id, worldRev: s.world?.rev ?? 0, configRev: configRev(), localId: s.companies.find(c => c.local)?.id, customers: customersOf(s, companyId), tileScore: s.tileScore ?? {}, dist: s.dist ?? [],
     me: { ...me, staff: me.staff?.map(({ bids, ...p }) => ({ ...p, myBid: bids?.find(b => b.company === companyId)?.salary })), netWorth: netWorth(s, me), maxDebt: maxDebt(s, me), overdraftLimit: overdraftLimit(s, me) },
     buildings: Object.values(s.buildings).filter(b => b.owner === companyId),
     others: Object.values(s.buildings).filter(b => b.owner !== companyId && !b.mall).map(b => ({ building: b.building, id: b.id, owner: b.owner, type: b.type, city: b.city, idx: b.idx, name: b.name, product: b.product, products: b.type === 'factory' && b.layout ? [...new Set(b.layout.filter(c => (c.m === 'line' || c.m === 'export') && c.product).map(c => c.product!))] : undefined, super: b.super, local: s.companies.find(c => c.id === b.owner)?.local ? localInfo(s, b) : undefined, shelf: b.type === 'store' ? b.slots.filter(x => x.product && x.price > 0).map(x => ({ product: x.product!, price: x.price, q: Math.round(x.stock.q), qty: Math.round(x.stock.qty) })) : undefined, sells: b.type === 'store' ? b.slots.filter(x => x.product && x.stock.qty >= 0.5).map(x => ({ product: x.product!, price: x.price, q: Math.round(x.stock.q), qty: Math.round(x.stock.qty) })) : undefined })),

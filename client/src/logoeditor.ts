@@ -1,5 +1,6 @@
 // The logo designer at the company HQ: a stack of up to 10 layers (shapes, texts, icons). Each layer has its transform (position,
 // rotation, scale, skew), fill (flat or gradient), stroke, drop shadow and opacity, and can be clipped to a shape layer below it.
+import { ask } from './dialog.js';
 import type { Building, Logo, LogoLayer, LogoFill, LogoBlend } from '../../shared/types.js';
 import { LOGO_SHAPES, LOGO_ICONS, LOGO_FONTS, LOGO_BLENDS, MAX_LAYERS, MAX_TEXT, newLayer, layerId, toLayers, defaultLogo, initials } from '../../shared/logo.js';
 import { h, toast } from './util.js';
@@ -44,7 +45,7 @@ export function logoDesigner(b: Building): HTMLElement {
       h('b', { style: 'font-size:16px' }, c.logo ? 'Your logo' : 'No logo yet: your plain badge'),
       h('div', { class: 'note' }, 'Your logo shows next to your company name everywhere: the top bar, the competitors list, the map. Design it from up to ' + MAX_LAYERS + ' layers of shapes, texts and icons.'),
       h('div', { class: 'row', style: 'gap:6px' }, h('button', { class: 'primary', onclick: () => { open = true; S.render(); } }, pending ? '✎ Continue editing' : '✎ Edit logo'),
-        c.logo ? h('button', { onclick: async () => { if (confirm('Delete your logo and go back to the plain badge?')) { draft = null; await act({ type: 'setLogo', logo: null }); } } }, 'Remove logo') : null),
+        c.logo ? h('button', { onclick: async () => { if (await ask({ title: 'Delete your logo?', text: 'You go back to the plain badge.', ok: 'Delete', danger: true })) { draft = null; await act({ type: 'setLogo', logo: null }); } } }, 'Remove logo') : null),
       pending ? h('div', { class: 'note' }, 'You have unsaved changes in the designer.') : null),
     open ? editor(b) : null);
 }
@@ -67,7 +68,7 @@ function editor(b: Building): HTMLElement {
     if (id !== sel) { sel = id; S.render(); } else gz.beginMove(e); } }, reg(() => logoEl(preview(), BIG, false)), gz.el);
   const changed = JSON.stringify(L) !== JSON.stringify(saved);
   const redraw = () => S.render();
-  const close = () => { if (changed && !confirm('Close the designer? Your changes stay here until you save or undo them.')) return; open = false; redraw(); };
+  const close = async () => { if (changed && !await ask({ title: 'Close the designer?', text: 'Your changes stay here until you save or undo them.', ok: 'Close', cancel: 'Keep editing' })) return; open = false; redraw(); };
 
   const layerRow = (l: LogoLayer, i: number) => h('div', { class: 'row', style: `gap:4px;flex-wrap:nowrap;padding:2px 4px;cursor:pointer;border:1px solid ${l.id === sel ? '#2c3f66' : 'transparent'};background:${l.id === sel ? '#dfe6f3' : 'transparent'}`, onclick: () => { sel = l.id; redraw(); } },
     l.id === sel ? reg(() => logoEl(c, 26, false, l)) : logoEl(c, 26, false, l),
@@ -89,7 +90,7 @@ function editor(b: Building): HTMLElement {
     h('button', { title: 'Close the designer', onclick: close }, '✕ Close'));
   const art = h('div', { class: 'col', style: 'gap:8px;flex:none;align-items:center' }, stage,
     h('div', { class: 'row', style: 'gap:10px;align-items:center' }, reg(() => logoEl(preview(), 56, false)), reg(() => logoEl(preview(), 32, false)), reg(() => logoEl(preview(), 18, false)), h('span', { class: 'muted small' }, 'as it shows in the game')),
-    h('div', { class: 'row', style: 'gap:4px;align-items:center' }, h('span', { class: 'muted small' }, 'Start from:'), ...templates(c).map(([n, make]) => h('button', { class: 'mini', onclick: () => { if (L.length && !confirm('Replace all the layers with the ' + n + ' template?')) return; draft = make(); sel = ''; redraw(); } }, n))));
+    h('div', { class: 'row', style: 'gap:4px;align-items:center' }, h('span', { class: 'muted small' }, 'Start from:'), ...templates(c).map(([n, make]) => h('button', { class: 'mini', onclick: async () => { if (L.length && !await ask({ title: 'Use the ' + n + ' template?', text: 'It replaces all the layers of the logo.', ok: 'Replace', danger: true })) return; draft = make(); sel = ''; redraw(); } }, n))));
   const layers = h('div', { class: 'logo-win-layers', 'data-keep': 'logo-layers' },
     h('div', { class: 'chartlabel' }, `Layers (${L.length}/${MAX_LAYERS}) · top first`),
     h('div', { class: 'col', style: 'gap:1px;background:#fffdf3;border:1px solid #b9b39a;padding:2px' }, [...L].map(l => layerRow(l, L.indexOf(l))).reverse(), L.length ? null : h('div', { class: 'muted small', style: 'padding:6px' }, 'No layers: add one.')),

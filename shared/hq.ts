@@ -5,14 +5,15 @@ import type { GameState, Company, Building, Action, LobbyGoal } from './types.js
 import { validLogo, toLayers, initials } from './logo.js';
 export { defaultLogo, initials } from './logo.js';
 import { fmtMoney, overdraftLimit, rnd } from './engine.js';
+import { CFG, onConfig } from './config.js';
 
 type Res = { ok: true; info?: string } | { error: string };
 const err = (e: string): Res => ({ error: e });
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-export const RENAME_COST = 150_000, RENAME_EVERY = 12, RENAME_BRAND = 0.85; // a new name costs money and some brand awareness
-export const LOBBY_MIN = 20_000, LOBBY_FULL = 500_000, LOBBY_MAX_SHIFT = 0.4, LOBBY_HOME = 1.5, LOBBY_SCANDAL = 0.08;
-export const HQ_IMAGE = 10; // an open HQ makes the company a more attractive employer (+10 image)
+export let RENAME_COST = CFG.RENAME_COST, RENAME_EVERY = CFG.RENAME_EVERY, RENAME_BRAND = CFG.RENAME_BRAND; // a new name costs money and some brand awareness
+export let LOBBY_MIN = CFG.LOBBY_MIN, LOBBY_FULL = CFG.LOBBY_FULL, LOBBY_MAX_SHIFT = CFG.LOBBY_MAX_SHIFT, LOBBY_HOME = CFG.LOBBY_HOME, LOBBY_SCANDAL = CFG.LOBBY_SCANDAL;
+export let HQ_IMAGE = CFG.HQ_IMAGE; // an open HQ makes the company a more attractive employer (+10 image)
 export const LOBBY_GOALS: { key: LobbyGoal; label: string; desc: string }[] = [
   { key: 'taxes', label: 'Lower taxes', desc: 'The mayor leans towards cutting local taxes (cheaper building in the city).' },
   { key: 'invest', label: 'Invest in us', desc: 'The mayor takes an interest in investing city money in your sector, and favours you when he does.' },
@@ -81,3 +82,8 @@ export function hqAction(s: GameState, cid: string, a: Action): Res {
   return err('Bad action');
 }
 export const hqName = BUILDINGS.hq.name;
+
+// ---- the economy's tunable values follow the config (shared/config.ts): these constants are copied from it now and after every change
+onConfig(() => {
+  RENAME_COST = CFG.RENAME_COST; RENAME_EVERY = CFG.RENAME_EVERY; RENAME_BRAND = CFG.RENAME_BRAND; LOBBY_MIN = CFG.LOBBY_MIN; LOBBY_FULL = CFG.LOBBY_FULL; LOBBY_MAX_SHIFT = CFG.LOBBY_MAX_SHIFT; LOBBY_HOME = CFG.LOBBY_HOME; LOBBY_SCANDAL = CFG.LOBBY_SCANDAL; HQ_IMAGE = CFG.HQ_IMAGE;
+});

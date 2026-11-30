@@ -7,6 +7,7 @@ async function call(method: string, url: string, body?: unknown, headers: Record
 }
 export const api = {
   games: () => call('GET', '/api/games'),
+  config: () => call('GET', '/api/config') as Promise<{ rev: number; config: { params: Record<string, number>; tables: Record<string, Record<string, Record<string, number>>> } }>,
   restart: (id: string, token: string, companyName: string) => call('POST', `/api/games/${id}/restart`, { companyName }, { authorization: 'Bearer ' + token }) as Promise<{ view: View }>,
   join: (id: string, body: unknown) => call('POST', `/api/games/${id}/join`, body) as Promise<{ token: string }>,
   world: (id: string, token: string) => call('GET', '/api/games/' + id + '/world', undefined, { authorization: 'Bearer ' + token }) as Promise<{ id: string; rev: number; w: number; h: number; tiles: string; qual?: string; inst?: Record<number, { kind: 'bank' | 'media' | 'exchange'; id: string }>; rails: { a: number; b: number; tiles: number[] }[] }>,
@@ -28,4 +29,7 @@ export const adminApi = (token: () => string) => ({
   turn: (id: string) => call('POST', `/api/admin/games/${id}/turn`, {}, { 'x-admin-token': token() }),
   kick: (id: string, playerId: string) => call('POST', `/api/admin/games/${id}/kick`, { playerId }, { 'x-admin-token': token() }),
   del: (id: string) => call('DELETE', `/api/admin/games/${id}`, undefined, { 'x-admin-token': token() }),
+  getConfig: () => call('GET', '/api/admin/config', undefined, { 'x-admin-token': token() }) as Promise<{ rev: number; config: any }>,
+  putConfig: (config: unknown) => call('PUT', '/api/admin/config', { config }, { 'x-admin-token': token() }) as Promise<{ rev: number; config: any }>,
+  resetConfig: () => call('POST', '/api/admin/config/reset', {}, { 'x-admin-token': token() }) as Promise<{ rev: number; config: any }>,
 });

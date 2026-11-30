@@ -1,16 +1,17 @@
 // Politics: every city elects a mayor every 12 months (each in a different month). Mayors have interests (taxes, investing in companies,
 // expanding the city, new infrastructure) that change what the city does; companies can fund the campaign of the candidate they like.
-import { BUILDINGS, type BuildingType } from './data.js';
+import { BUILDINGS, PORTRAIT_COUNT, type BuildingType } from './data.js';
 import type { GameState, City, Company, Politician, Action } from './types.js';
 import { rnd, fmtMoney, overdraftLimit } from './engine.js';
+import { CFG, onConfig } from './config.js';
 
 type Res = { ok: true; info?: string } | { error: string };
 const err = (e: string): Res => ({ error: e });
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const pick = <T,>(s: GameState, l: T[]): T => l[Math.floor(rnd(s) * l.length)];
 
-export const TERM = 12, CAMPAIGN = 3; // months between elections, months of campaign before the vote
-export const MIN_DONATION = 5000;
+export let TERM = CFG.TERM, CAMPAIGN = CFG.CAMPAIGN; // months between elections, months of campaign before the vote
+export let MIN_DONATION = CFG.MIN_DONATION;
 const FIRST = ['Adrian', 'Beatrice', 'Cormac', 'Delia', 'Edmund', 'Fiona', 'Gustavo', 'Helena', 'Ivan', 'Julia', 'Kareem', 'Lucia', 'Matteo', 'Nora', 'Otto', 'Paloma', 'Rafael', 'Sofia', 'Tomas', 'Ursula', 'Viktor', 'Wanda', 'Xavier', 'Yvonne'];
 const LAST = ['Alvarez', 'Bishop', 'Cavendish', 'Dubois', 'Engel', 'Fairchild', 'Greco', 'Holloway', 'Iversen', 'Jankowski', 'Kessler', 'Lombardi', 'Marchetti', 'Novak', 'Oyelaran', 'Pemberton', 'Quintana', 'Rasmussen', 'Sandoval', 'Thorne', 'Valdez', 'Whitaker', 'Zielinski'];
 const PARTIES = ['Progress Party', 'Civic Union', 'Green Alliance', 'Free Enterprise League', 'Labour Front', 'Heritage Party'];
@@ -26,7 +27,7 @@ export const interestText = (p: Politician): { key: 'taxes' | 'invest' | 'expand
 
 export function newPolitician(s: GameState, appeal?: number): Politician {
   const r = () => Math.round(rnd(s) * 100) / 100;
-  return { id: 'm' + s.nextId++, name: pick(s, FIRST) + ' ' + pick(s, LAST), portrait: Math.floor(rnd(s) * 72), age: 34 + Math.floor(rnd(s) * 32), party: pick(s, PARTIES),
+  return { id: 'm' + s.nextId++, name: pick(s, FIRST) + ' ' + pick(s, LAST), portrait: Math.floor(rnd(s) * PORTRAIT_COUNT), age: 34 + Math.floor(rnd(s) * 32), party: pick(s, PARTIES),
     tax: Math.round((rnd(s) * 2 - 1) * 100) / 100, invest: r(), expand: r(), infra: r(), sector: pick(s, SECTORS), appeal: Math.round(appeal ?? 40 + rnd(s) * 25), funds: 0, donors: {} };
 }
 /** Months until this city votes (0 = the vote is this month). */
@@ -108,3 +109,8 @@ export function politicsAction(s: GameState, cid: string, a: Action): Res {
   const sh = shares(el.candidates, 0, s); el.candidates.forEach((p, i) => { el.polls[p.id] = sh[i]; }); // the poll moves at once (no noise)
   return { ok: true };
 }
+
+// ---- the economy's tunable values follow the config (shared/config.ts): these constants are copied from it now and after every change
+onConfig(() => {
+  TERM = CFG.TERM; CAMPAIGN = CFG.CAMPAIGN; MIN_DONATION = CFG.MIN_DONATION;
+});

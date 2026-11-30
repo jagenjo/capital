@@ -1,4 +1,5 @@
 import { tr } from './i18n.js';
+import { askText } from './dialog.js';
 import type { Building } from '../../shared/types.js';
 import { prodImg, hasPhoto, facImg, personImg } from './prodimg.js';
 import { logoEl } from './logo.js';
@@ -271,7 +272,7 @@ function obligationsPanel(): HTMLElement {
           [LOAN_DEFAULT],
         ],
         foot: h('span', null, 'Still owed: ', h('b', null, money(L.principal)), ' · due this month: ', h('b', null, money(due[k].interest + due[k].principal)), ' (interest ' + money(due[k].interest) + (due[k].principal ? ' + principal ' + money(due[k].principal) : '') + ')', L.late ? h('span', { class: 'bad' }, ' · ' + L.late + '/3 payments missed') : null),
-        actions: [h('button', { onclick: () => act({ type: 'repayLoan', id: L.id, amount: L.principal }) }, 'Repay all'), h('button', { onclick: () => { const x = prompt('Repay how much early? (max ' + L.principal + ')', String(Math.min(L.principal, Math.max(0, Math.floor(me.cash))))); if (x) act({ type: 'repayLoan', id: L.id, amount: +x }); } }, 'Repay part…')] }) }; });
+        actions: [h('button', { onclick: () => act({ type: 'repayLoan', id: L.id, amount: L.principal }) }, 'Repay all'), h('button', { onclick: () => { askText({ title: 'Repay part of the loan', label: 'How much to repay now? (at most ' + money(L.principal) + ')', value: String(Math.min(L.principal, Math.max(0, Math.floor(me.cash)))), number: true, min: 0, max: L.principal, step: 1000, ok: 'Repay' }).then(x => { if (x) act({ type: 'repayLoan', id: L.id, amount: +x }); }); } }, 'Repay part…')] }) }; });
   return h('div', { class: 'panel' }, h('h2', null, 'Your obligations'),
     loans.length ? h('div', { class: 'note' }, 'Due at the end of this turn: ', h('b', null, money(tot)), ' (interest + principal). Missing a payment costs a 3% fee; after 3 misses in a row the lender seizes the pledged facilities (60% of their value) and restructures the rest at double interest.') : null,
     contractFolder(items, 'You owe nothing. Pick a credit offer below to borrow.'));

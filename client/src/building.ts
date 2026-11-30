@@ -3,6 +3,7 @@ type Kid = Node | string | number | null | undefined | false;
 import { hqCompanyTab, hqLogoTab, hqLobbyTab } from './hq.js';
 import { pie } from './analytics.js';
 import { pcol } from './chain.js';
+import { ask, askText } from './dialog.js';
 import { transportTab, fleetTab, logiCtx, goToSource } from './transport.js';
 import { linkCost } from '../../shared/logistics.js';
 import { personImg } from './prodimg.js';
@@ -12,9 +13,10 @@ import { prodImg, hasPhoto } from './prodimg.js';
 import { productCard, suppliesBox } from './prodcard.js';
 import { goodsPick } from './goodspicker.js';
 import { openSell, sellEstimate } from './sell.js';
-import { areaDemand, shopCategory, MANURE_PER_HEAD, usesSupply, LABOR_R, sciBonus, aspectMult, aspectLevel, tilePop, shopReach, requiredWorkers, capacity, slotCapacity, moduleStats, layoutIssues, cellWarnings, isLinked, linkKey, flowsTo, canFlow, incoming, outgoing, cellNeed, adj8, linkable, staffFactor, staffCap, whCap, impCap, exportCap, lineCap, effortFx, staffRatio, EFFORT_MIN, EFFORT_MAX, cellCandidates, gridN, worldPrice, worldVolume, isUnlocked, canResearch, researchOf, UNLOCK_RATE, buildingResult } from '../../shared/engine.js';
+import { changeQuote, areaDemand, shopCategory, MANURE_PER_HEAD, usesSupply, LABOR_R, sciBonus, aspectMult, aspectLevel, tilePop, shopReach, requiredWorkers, capacity, slotCapacity, moduleStats, layoutIssues, cellWarnings, isLinked, linkKey, flowsTo, canFlow, incoming, outgoing, cellNeed, adj8, linkable, staffFactor, staffCap, whCap, impCap, exportCap, lineCap, effortFx, staffRatio, EFFORT_MIN, EFFORT_MAX, cellCandidates, gridN, worldPrice, worldVolume, isUnlocked, canResearch, researchOf, UNLOCK_RATE, buildingResult } from '../../shared/engine.js';
 import type { Building, LayoutCell, ExportAlloc } from '../../shared/types.js';
 import { areaPopSplit, TASTE, areaR, superBonus, superGoods, SUPER_MIN_GOODS, SUPER_BONUS_PER_GOOD, areaInfo, AREA_R, EXPAND_TYPES, EXPAND_BONUS, expansionIssue, lotPrice, haulCost, haulPath, cityTile, HAUL_RAIL, HAUL_ROAD, HAUL_OFF } from '../../shared/engine.js';
+import { CFG } from '../../shared/config.js';
 import { h, money, money2, num, cls, asset, crisp, toast } from './util.js';
 import { S, act, companyOf } from './state.js';
 import { icon } from './icons.js';
@@ -28,42 +30,52 @@ const numInput = (value: number, onchange: (v: number) => void, attrs: Record<st
   return el;
 };
 
-/** Explicit supply source: a harbour (import) or a factory (own, or one that sells to everyone). Nothing is bought without one. */
+/** Explicit supply source: a harbour (import) or a factory (own, or one that sells to everyone). Nothing is bought without one.
+ *  A button that opens a table (source, city, price, transport, total, quality, available) so the figures line up. */
+interface SrcRow { value: string; group: string; name: string; city: string; price: number | null; tr: number; path: number; q: number | null; avail: string; note?: string }
 function sourceSelect(b: Building, product: ProductId, current: string, onchange: (v: string) => void, market = false) {
-  const v = S.view!; const pd = PRODUCTS[product];
-  const ctx = { cities: v.cities, world: S.world! };
+  const v = S.view!; const ctx = { cities: v.cities, world: S.world! };
   const lc = logiCtx(); const transport = (fromTile: number) => linkCost(lc, b, product, fromTile, aspectMult(v.me, 'transportation', product)).unit; // by the carrier chosen for this product (Transport tab)
-  const path = (fromTile: number) => ' (path ' + num(haulPath(ctx, fromTile, b.idx)) + ')';
   const tileOf = (id: string) => [...v.buildings, ...v.others].find(o => o.id === id.split('#')[0])?.idx ?? b.idx;
-  const sel = h('select', { style: 'max-width:270px', class: current ? '' : 'nosrc' }, h('option', { value: '' }, '⚠ select a source'));
-  const harbours = v.cities.flatMap(c => (c.port ? (c.harbour ?? []).filter(g => g.product === product && g.qty > 0.5).map(g => ({ c, g })) : [])).map(({ c, g }) => {
-    const price = v.market[product].importPrice * g.mult, tr = transport(cityTile(ctx, c));
-    return h('option', { value: 'harbour:' + c.id, selected: current === 'harbour:' + c.id }, '⚓ ' + c.name + ' harbour: ' + money2(price) + ' + transport ' + money2(tr) + path(cityTile(ctx, c)) + ' = ' + money2(price + tr) + ' · q35 · ' + num(g.qty) + ' left');
+  const rows: SrcRow[] = [];
+  if (market) rows.push({ value: 'market', group: 'Local market', name: '⛽ Local market', city: '—', price: v.market[product].importPrice, tr: 0, path: 0, q: null, avail: 'unlimited', note: 'import price, no transport' });
+  for (const c of v.cities) if (c.port) for (const g of (c.harbour ?? [])) if (g.product === product && g.qty > 0.5) { const t = cityTile(ctx, c); rows.push({ value: 'harbour:' + c.id, group: 'Harbours that stock it (imports)', name: '⚓ ' + c.name + ' harbour', city: c.name, price: v.market[product].importPrice * g.mult, tr: transport(t), path: haulPath(ctx, t, b.idx), q: 35, avail: num(g.qty) }); }
+  for (const k of v.contracts) if (k.status === 'active' && k.buyer === v.me.id && k.product === product) { const fi = [...v.buildings, ...v.others].find(o => o.id === k.from)?.idx ?? b.idx; rows.push({ value: 'contract:' + k.id, group: 'Your supply contracts', name: '📜 ' + (companyOf(k.seller)?.name ?? '?'), city: '', price: k.price, tr: transport(fi), path: haulPath(ctx, fi, b.idx), q: null, avail: num(k.qty) + '/month', note: k.months + ' months left' }); }
+  for (const o of v.buildings) if (o.product === product && o.id !== b.id && o.type !== 'store' && o.type !== 'rd' && o.type !== 'factory') rows.push({ value: o.id, group: 'Your factories', name: o.name, city: v.cities[o.city].name, price: null, tr: transport(o.idx), path: haulPath(ctx, o.idx, b.idx), q: o.stock.q ?? null, avail: num(o.stock.qty) }); /* a factory ships only from its export cells */
+  for (const o of v.buildings) if (o.by?.product === product && o.id !== b.id) rows.push({ value: o.id + '#by', group: 'Your by-products', name: o.name + ' by-product', city: v.cities[o.city].name, price: null, tr: transport(o.idx), path: haulPath(ctx, o.idx, b.idx), q: o.by.stock.q ?? null, avail: num(o.by.stock.qty) });
+  for (const o of v.buildings) (o.layout ?? []).forEach((c, i) => { if (c.m === 'export' && c.product === product && o.id !== b.id) rows.push({ value: o.id + '#' + i, group: 'Your export cells', name: o.name + ' · export #' + (i + 1), city: v.cities[o.city].name, price: null, tr: transport(o.idx), path: haulPath(ctx, o.idx, b.idx), q: c.stock?.q ?? null, avail: num(c.stock?.qty ?? 0) }); });
+  for (const l of v.listings) if (l.product === product && l.company !== v.me.id) { const t = tileOf(l.building); rows.push({ value: l.building, group: 'Factories & export cells selling to everyone', name: companyOf(l.company)?.name ?? '?', city: v.cities[l.city].name, price: l.price, tr: transport(t), path: haulPath(ctx, t, b.idx), q: l.q, avail: num(l.qty) }); }
+  const cur = rows.find(r => r.value === current);
+  const label = !current ? '⚠ select a source' : cur ? cur.name + (cur.city && cur.city !== '—' ? ' (' + cur.city + ')' : '') + ' · ' + money2((cur.price ?? 0) + cur.tr) : 'Chosen source (not selling right now)';
+  const btn = h('button', { type: 'button', class: 'srcpick' + (current ? '' : ' nosrc'), title: 'Choose where to buy it' }, label);
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation(); document.querySelector('.srcpanel')?.remove();
+    const th = (t: string, cls = '') => h('th', { class: cls }, t); const num0 = (t: string) => h('td', { class: 'r' }, t);
+    const body: Node[] = []; let last = '';
+    for (const r of rows) {
+      if (r.group !== last) { last = r.group; body.push(h('tr', { class: 'srcgroup' }, h('td', { colspan: '8' }, last))); }
+      const total = (r.price ?? 0) + r.tr;
+      body.push(h('tr', { class: 'srcrow' + (r.value === current ? ' cur' : ''), title: r.note ?? '', onclick: () => { close(); onchange(r.value); } },
+        h('td', null, r.name), h('td', { class: 'muted' }, r.city), num0(r.price == null ? 'internal' : money2(r.price)), num0(money2(r.tr)), num0('' + r.path), h('td', { class: 'r b' }, money2(total)), num0(r.q == null ? '' : 'q' + Math.round(r.q)), num0(r.avail)));
+    }
+    if (!rows.length) body.push(h('tr', null, h('td', { colspan: '8', class: 'muted', style: 'padding:10px' }, 'Nobody is selling this right now.')));
+    const panel = h('div', { class: 'srcpanel' }, h('div', { class: 'deptname' }, 'Choose a source of ' + PRODUCTS[product].name.toLowerCase()),
+      h('div', { class: 'srcscroll' }, h('table', null, h('thead', null, h('tr', null, th('Source'), th('City'), th('Price', 'r'), th('Transport', 'r'), th('Path', 'r'), th('Total', 'r'), th('Quality', 'r'), th('Available', 'r'))), h('tbody', null, body))));
+    const close = () => { panel.remove(); document.removeEventListener('mousedown', outside, true); document.removeEventListener('keydown', key, true); };
+    const outside = (ev: Event) => { if (!panel.contains(ev.target as Node) && ev.target !== btn) close(); };
+    const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') close(); };
+    document.body.appendChild(panel);
+    const r = btn.getBoundingClientRect(); const w = Math.min(760, window.innerWidth - 16); panel.style.width = w + 'px'; panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    const below = window.innerHeight - r.bottom - 12, above = r.top - 12; const up = below < 240 && above > below; (panel.querySelector('.srcscroll') as HTMLElement).style.maxHeight = Math.max(160, Math.min(460, (up ? above : below) - 40)) + 'px';
+    if (up) panel.style.bottom = (window.innerHeight - r.top + 4) + 'px'; else panel.style.top = (r.bottom + 4) + 'px';
+    document.addEventListener('mousedown', outside, true); document.addEventListener('keydown', key, true);
   });
-  if (market) sel.append(h('option', { value: 'market', selected: current === 'market' }, '⛽ Local market: ' + money2(v.market[product].importPrice) + ' (import price, no transport)'));
-  if (harbours.length) sel.append(h('optgroup', { label: 'Harbours that stock it (imports)' }, harbours));
-  const cons = v.contracts.filter(k => k.status === 'active' && k.buyer === v.me.id && k.product === product).map(k => { const fromIdx = [...v.buildings, ...v.others].find(o => o.id === k.from)?.idx ?? b.idx;
-    return h('option', { value: 'contract:' + k.id, selected: current === 'contract:' + k.id }, '📜 Contract with ' + (companyOf(k.seller)?.name ?? '?') + ': ' + money2(k.price) + ' + transport ' + money2(transport(fromIdx)) + ' · ' + num(k.qty) + '/month · ' + k.months + ' months left'); });
-  if (cons.length) sel.append(h('optgroup', { label: 'Your supply contracts' }, cons));
-  const own = v.buildings.filter(o => o.product === product && o.id !== b.id && o.type !== 'store' && o.type !== 'rd' && o.type !== 'factory') // a factory ships only from its export cells
-    .map(o => h('option', { value: o.id, selected: current === o.id }, o.name + ' (' + v.cities[o.city].name + '): internal + transport ' + money2(transport(o.idx)) + path(o.idx) + ' · stock ' + num(o.stock.qty)));
-  if (own.length) sel.append(h('optgroup', { label: 'Your factories' }, own));
-  const ownBy = v.buildings.filter(o => o.by?.product === product && o.id !== b.id).map(o => h('option', { value: o.id + '#by', selected: current === o.id + '#by' }, o.name + ' by-product (' + v.cities[o.city].name + '): internal + transport ' + money2(transport(o.idx)) + path(o.idx) + ' · stock ' + num(o.by!.stock.qty)));
-  if (ownBy.length) sel.append(h('optgroup', { label: 'Your by-products' }, ownBy));
-  const ownEx = v.buildings.flatMap(o => (o.layout ?? []).map((c, i) => ({ o, c, i })).filter(x => x.c.m === 'export' && x.c.product === product && x.o.id !== b.id))
-    .map(({ o, c, i }) => h('option', { value: o.id + '#' + i, selected: current === o.id + '#' + i }, o.name + ' export cell #' + (i + 1) + ' (' + v.cities[o.city].name + '): internal + transport ' + money2(transport(o.idx)) + path(o.idx) + ' · stock ' + num(c.stock?.qty ?? 0)));
-  if (ownEx.length) sel.append(h('optgroup', { label: 'Your export cells' }, ownEx));
-  const others = v.listings.filter(l => l.product === product && l.company !== v.me.id)
-    .map(l => h('option', { value: l.building, selected: current === l.building }, (companyOf(l.company)?.name ?? '?') + ', ' + v.cities[l.city].name + ': ' + money2(l.price) + ' + ' + money2(transport(tileOf(l.building))) + path(tileOf(l.building)) + ' = ' + money2(l.price + transport(tileOf(l.building))) + ' · q' + l.q + ' · ' + num(l.qty) + ' avail'));
-  if (others.length) sel.append(h('optgroup', { label: 'Factories & export cells selling to everyone' }, others));
-  if (current && ![...sel.querySelectorAll('option')].some(o => o.value === current)) sel.append(h('option', { value: current, selected: true }, 'Chosen source (not selling right now)'));
-  sel.addEventListener('change', () => onchange(sel.value));
-  return sel;
+  return btn;
 }
 
 function productSelect(ids: ProductId[], current: ProductId, onchange: (p: ProductId) => void, gate = false, b?: Building) {
   const me = S.view!.me; // gate: hi-tech goods you have not researched yet cannot be picked
-  const s = goodsPick(ids, current, { city: b?.city, disabled: p => gate && !isUnlocked(me, p) ? 'needs research' : false, label: p => !isUnlocked(me, p) ? '🔒' : b && expBonus(b, p) > 0 ? '+' + Math.round(expBonus(b, p) * 100) + '% experience (' + (b.exp?.[p] ?? 0) + ' mo)' : '' });
+  const s = goodsPick(ids, current, { city: b?.city, disabled: p => gate && !isUnlocked(me, p) ? 'needs research' : false, label: p => !isUnlocked(me, p) ? '🔒' : b && expBonus(b, p) > 0 ? '+' + Math.round(expBonus(b, p) * 100) + '% XP (' + (b.exp?.[p] ?? 0) + ' mo)' : '' });
   s.addEventListener('change', () => { const p = s.value as ProductId; s.value = current; onchange(p); });
   return s;
 }
@@ -184,10 +196,10 @@ export function buildingPanel(b: Building): HTMLElement {
   };
   return h('div', { class: 'cfg' },
     h('div', { class: 'cfghead' },
-      h('b', null, b.name), constructionBadge(b), h('span', { class: 'muted small' }, def.name + ' · ' + v.cities[b.city].name + ' · invested ' + money(b.invested)),
+      h('b', null, b.name), constructionBadge(b), growBadge(b), h('span', { class: 'muted small' }, def.name + ' · ' + v.cities[b.city].name + ' · invested ' + money(b.invested)),
       h('span', { class: 'grow' }), mapToggles(b),
-      h('button', { class: 'mini', title: 'Rename', onclick: () => { const n = prompt('Rename building', b.name); if (n) act({ type: 'rename', id: b.id, name: n }); } }, 'Rename'),
-      b.mall || b.type === 'mall' ? h('button', { class: 'mini danger', title: 'Demolish', onclick: () => { if (confirm('Demolish ' + b.name + '? You recover ' + money(b.invested * 0.4) + '. The land stays yours.')) act({ type: 'sellBuilding', id: b.id }); } }, 'Demolish +' + money(b.invested * 0.4)) : h('button', { class: 'mini danger', title: 'Sell this facility', onclick: () => openSell(b) }, 'Sell facility ~' + money(sellEstimate(b))),
+      h('button', { class: 'mini', title: 'Rename', onclick: () => { askText({ title: 'Rename building', label: 'Name', value: b.name, ok: 'Rename' }).then(n => { if (n) act({ type: 'rename', id: b.id, name: n }); }); } }, 'Rename'),
+      b.mall || b.type === 'mall' ? h('button', { class: 'mini danger', title: 'Demolish', onclick: () => { ask({ title: 'Demolish ' + b.name + '?', text: 'You recover ' + money(b.invested * 0.4) + '. The land stays yours.', ok: 'Demolish', danger: true }).then(ok => { if (ok) act({ type: 'sellBuilding', id: b.id }); }); } }, 'Demolish +' + money(b.invested * 0.4)) : h('button', { class: 'mini danger', title: 'Sell this facility', onclick: () => openSell(b) }, 'Sell facility ~' + money(sellEstimate(b))),
       h('button', { class: 'mini', title: 'Close', onclick: () => { S.sel = null; S.buildingId = null; S.render(); } }, '✕')),
     h('div', { class: 'tabs' }, tabs.map(t => h('button', { class: 'tab' + (t === tab ? ' active' : ''), onclick: () => { S.cfgTab = t; S.render(); } }, t))),
     h('div', { class: 'tabbody' }, sections[tab]()));
@@ -276,11 +288,24 @@ function exportSales(b: Building, cur: ProductId): HTMLElement {
       : [h('div', { class: 'sale' }, h('span', { class: 'muted' }, 'Nothing in the layout exports this good, so the factory cannot sell it. Add an export cell in the Layout tab and draw an arrow from the line into it.'))]));
   return sales2;
 }
+/** Asks before a farm replants or a factory line retools: the price, the machinery and how long nothing is made (a game panel; resolves to true when the player agrees). */
+function confirmChange(b: Building, to: ProductId, lines = b.lines, from: ProductId | null | undefined = b.product): Promise<boolean> {
+  const v = S.view!; const q = changeQuote({ market: v.market, buildings: v.buildings }, b, to, lines, from); if (q.free) return Promise.resolve(true); const P = PRODUCTS[to]; const mo = (n: number) => n + ' month' + (n === 1 ? '' : 's');
+  const broke = v.me.cash < q.total;
+  if (q.kind === 'farm') return ask({ title: `Switch ${b.name} to ${P.name.toLowerCase()}?`, ok: 'Destroy and replant', danger: true, disabled: broke, warn: broke ? 'You do not have enough cash for this right now.' : undefined,
+    text: `The current ${from ? PRODUCTS[from].name.toLowerCase() : 'crop'} is destroyed and the land replanted.`,
+    rows: [['Replanting', money(q.fee)], ['First harvest in', mo(q.months)], ['Meanwhile', 'the crew is paid and there is nothing to sell']] });
+  return ask({ title: `Retool ${lines > 1 ? 'the factory' : 'this line'} for ${P.name.toLowerCase()}?`, ok: 'Retool', disabled: broke, warn: broke ? 'You do not have enough cash for this right now.' : undefined,
+    text: lines > 1 ? 'The input stock is cleared.' : undefined,
+    rows: [['Retooling fee', money(q.fee)], ['Industrial machinery', q.machines ? `${q.machines} units: ${q.ownUsed} from your stock, ${q.machines - q.ownUsed} bought for ${money(q.machineCost)}` : 'none needed: the same kind of goods'], ['Line stopped', q.months ? mo(q.months) : 'no'], ['Total', money(q.total)]] });
+}
+/** A chip for a farm that is waiting for its first harvest. */
+const growBadge = (b: Building): HTMLElement | null => (b.growUntil ?? -1) > S.view!.turn ? h('span', { class: 'buildbadge', title: 'Replanted: the crop is growing, nothing to harvest yet' }, '🌱 harvest in ' + (b.growUntil! - S.view!.turn) + ' mo') : null;
 function productionTab(b: Building): HTMLElement {
   const v = S.view!; const def = BUILDINGS[b.type]; const pd = PRODUCTS[b.product!];
   const prodSel = def.products && def.products.length > 1 || b.type === 'factory'
     ? productSelect(b.type === 'factory' ? PRODUCT_LIST.filter(p => p.kind !== 'raw').map(p => p.id) : def.products!, b.product!, p => {
-      if (b.type !== 'factory' || confirm('Retool factory for ' + PRODUCTS[p].name + '? This costs ' + money(def.cost * 0.15 * b.lines) + ' and clears input stock.')) act({ type: 'setProduct', id: b.id, product: p });
+      confirmChange(b, p).then(ok => { if (ok) act({ type: 'setProduct', id: b.id, product: p }); });
     }, false, b) : h('span', null, pd.name);
   const m = v.market[b.product!];
   const fld = (label: string, ...val: Kid[]) => h('div', { class: 'fld' }, h('div', { class: 'fl' }, label), h('div', { class: 'fv' }, ...val));
@@ -291,7 +316,7 @@ function productionTab(b: Building): HTMLElement {
       fld('Automation ' + b.auto + '/' + MAX_AUTO, h('span', { class: 'muted' }, '-' + b.auto * 8 + '% labour, +' + b.auto * 6 + '% output'), h('button', { class: 'mini', disabled: b.auto >= MAX_AUTO, onclick: () => act({ type: 'upgradeAuto', id: b.id }) }, '+ ' + money(def.cost * 0.4 * (b.auto + 1))))];
   // a factory makes more than its final product when its layout has other production lines or export cells: one card each
   const more = b.type === 'factory' && b.layout ? [...new Set(b.layout.filter(c => (c.m === 'line' || c.m === 'export') && c.product && c.product !== pd.id).map(c => c.product!))] : [];
-  const output = group('Output', fld('Capacity', num(capacity(b)) + ' ' + pd.unit + ' / month'), fld('Experience', expBonus(b, b.product) > 0 ? h('span', { class: 'good' }, '+' + Math.round(expBonus(b, b.product) * 100) + '% output') : '–', h('span', { class: 'muted small' }, ' ' + (b.exp?.[b.product!] ?? 0) + ' months making ' + pd.name.toLowerCase() + ' (+0.5% a month, up to +20%)')), fld('Stock', num(b.stock.qty) + ' ' + pd.unit), fld('Quality', b.stock.q.toFixed(0) + ' / 100'), fld('Cost per ' + pd.unit, money2(unitCost(b, pd.id).total) + ' (materials ' + money2(unitCost(b, pd.id).materials) + ')'), fld('Margin per ' + pd.unit, h('span', { class: cls(pd.basePrice * m.idx - unitCost(b, pd.id).total) }, money2(pd.basePrice * m.idx - unitCost(b, pd.id).total))), fld('Target', numInput(b.target, p => act({ type: 'setTarget', id: b.id, pct: p }), { min: 0, max: 100, step: 5 }), '%'));
+  const output = group('Output', fld('Capacity', num(capacity(b)) + ' ' + pd.unit + ' / month'), fld('XP', expBonus(b, b.product) > 0 ? h('span', { class: 'good' }, '+' + Math.round(expBonus(b, b.product) * 100) + '% output') : '–', h('span', { class: 'muted small' }, ' ' + (b.exp?.[b.product!] ?? 0) + ' months making ' + pd.name.toLowerCase() + ' (+0.5% a month, up to +20%)')), fld('Stock', num(b.stock.qty) + ' ' + pd.unit), fld('Quality', b.stock.q.toFixed(0) + ' / 100'), fld('Cost per ' + pd.unit, money2(unitCost(b, pd.id).total) + ' (materials ' + money2(unitCost(b, pd.id).materials) + ')'), fld('Margin per ' + pd.unit, h('span', { class: cls(pd.basePrice * m.idx - unitCost(b, pd.id).total) }, money2(pd.basePrice * m.idx - unitCost(b, pd.id).total))), fld('Target', numInput(b.target, p => act({ type: 'setTarget', id: b.id, pct: p }), { min: 0, max: 100, step: 5 }), '%'));
   const sales = h('div', { class: 'pgroup' }, h('div', { class: 'pg-t' }, 'Sales'),
     h('div', { class: 'sale' }, h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: b.listPrice != null, onchange: (e: Event) => act({ type: 'setListPrice', id: b.id, price: (e.target as HTMLInputElement).checked ? +(pd.basePrice * m.idx).toFixed(2) : null }) }), h('b', null, 'Sell to everyone')),
       b.listPrice != null ? numInput(b.listPrice, p => act({ type: 'setListPrice', id: b.id, price: p }), { step: 0.5, min: 0.01 }) : null,
@@ -401,7 +426,7 @@ let openSrc = ''; // the shelf whose supplier list is open
 function shelvesTab(b: Building): HTMLElement {
   const v = S.view!; const city = v.cities[b.city]; const need = requiredWorkers(b);
   const fld = (label: string, ...val: Kid[]) => h('div', { class: 'fld' }, h('div', { class: 'fl' }, label), h('div', { class: 'fv' }, ...val));
-  const ref = (p: ProductId) => PRODUCTS[p].basePrice * 1.42 * v.market[p].idx * city.priceIdx;
+  const ref = (p: ProductId) => PRODUCTS[p].basePrice * CFG.RETAIL_MARKUP * v.market[p].idx * city.priceIdx;
   const shelves = b.slots.map((sl, i) => {
     const cat = b.super ? null : shopCategory(b, i); // a shop sells one category: the others' goods decide it
     const prod = goodsPick(PRODUCT_LIST.filter(p => p.kind === 'consumer' && (b.super ? SUPER_PRODUCTS.includes(p.id) : !cat || p.category === cat)).map(p => p.id), sl.product, { empty: '— empty —', city: b.city, disabled: p => !!b.mall && p !== sl.product && v.me.brand[p] < MALL_MIN_BRAND ? 'brand ' + MALL_MIN_BRAND + ' needed' : false });
@@ -698,6 +723,7 @@ function layoutTab(b: Building): HTMLElement {
         const srcName = (src?: string) => { if (!src) return ''; if (src.startsWith('harbour:')) return '⚓ ' + (S.view!.cities[+src.slice(8)]?.name ?? 'harbour'); const id = src.split('#')[0]; const o = S.view!.buildings.find(x => x.id === id); if (o) return 'own ' + BUILDINGS[o.type].name.toLowerCase(); const r = S.view!.others.find(x => x.id === id); return r ? (companyOf(r.owner)?.name ?? 'rival') : 'supplier'; };
         if (m === 'line') {
           const cp = lineCap(b, i), made = cell.made ?? 0, e = cell.effort ?? 100, rate = cell.rate ?? 100;
+          const rt = (cell.idleUntil ?? -1) - S.view!.turn; if (rt > 0) rows.push([pname || '(no product)'], ['⚙ retooling · ' + rt + ' mo', '#ffe28a'], ['no output']); else
           rows.push([pname || '(no product)'], [compact(made) + ' / ' + compact(cp) + (rate < 100 ? ' (≤' + rate + '%)' : ' a month')], [(made > 0 ? 'quality ' + Math.round(cell.madeQ ?? 0) : 'quality –') + (e !== 100 ? ' · ' + e + '%' : ''), e > 100 ? '#ffe28a' : undefined]);
           bars.push({ f: cp ? Math.min(1, made / cp) : 0, col: '#9be08a' });
         } else if (m === 'import' || m === 'warehouse' || m === 'export') {
@@ -760,11 +786,11 @@ function layoutTab(b: Building): HTMLElement {
     const sel = cellPicker(b, selCell);
     const cap = whCap(b, selCell), q = cell.stock?.qty ?? 0, pu = cell.product ? PRODUCTS[cell.product].unit : '';
     cfg = h('div', { class: 'cellcfg' }, h('b', null, 'Cell #' + (selCell + 1) + ' · warehouse'), h('div', { class: 'row' }, 'Stores', sel, cell.product ? null : h('span', { class: 'bad' }, '⚠ draw an arrow into it from a cell that supplies a product')),
-      h('div', { class: 'note' }, cell.product ? 'Stock ' + num(q) + ' / ' + num(cap) + ' ' + pu + ' · quality ' + (cell.stock?.q ?? 0).toFixed(0) + '. One product per warehouse; changing it empties the stock. Link it to an import cell of that product so it buys ahead with spare capacity; draw an arrow from the line making the final product into it to store finished goods (the output of the line is shared equally between the warehouses and export cells it points at); link it to an export cell to ship the stock out.' : 'A warehouse holds exactly one product. Link it to an import cell of that product to stockpile it.'), (cell.stock?.qty ?? 0) > 0.5 ? h('button', { class: 'mini danger', onclick: () => { if (confirm('Throw away ' + num(cell.stock!.qty) + ' ' + (cell.product ? PRODUCTS[cell.product].unit + ' of ' + PRODUCTS[cell.product].name : 'units') + '? The goods are lost.')) act({ type: 'setCell', id: b.id, cell: selCell, discard: true }); } }, '🗑 Throw away the stock') : null, workerRow());
+      h('div', { class: 'note' }, cell.product ? 'Stock ' + num(q) + ' / ' + num(cap) + ' ' + pu + ' · quality ' + (cell.stock?.q ?? 0).toFixed(0) + '. One product per warehouse; changing it empties the stock. Link it to an import cell of that product so it buys ahead with spare capacity; draw an arrow from the line making the final product into it to store finished goods (the output of the line is shared equally between the warehouses and export cells it points at); link it to an export cell to ship the stock out.' : 'A warehouse holds exactly one product. Link it to an import cell of that product to stockpile it.'), (cell.stock?.qty ?? 0) > 0.5 ? h('button', { class: 'mini danger', onclick: () => { ask({ title: 'Throw away the goods?', text: 'Throw away ' + num(cell.stock!.qty) + ' ' + (cell.product ? PRODUCTS[cell.product].unit + ' of ' + PRODUCTS[cell.product].name : 'units') + '? The goods are lost.', ok: 'Throw away', danger: true }).then(ok => { if (ok) act({ type: 'setCell', id: b.id, cell: selCell, discard: true }); }); } }, '🗑 Throw away the stock') : null, workerRow());
   } else if (cell && cell.m && cell.m !== 'line' && cell.m !== 'import') cfg = h('div', { class: 'cellcfg' }, h('b', null, 'Cell #' + (selCell + 1) + ' · ' + MODULES[cell.m].name), workerRow());
   if (cell && (cell.m === 'line' || cell.m === 'import')) {
     if (cell.m === 'line') {
-      const sel = productSelect(PRODUCT_LIST.filter(p => p.kind !== 'raw').map(p => p.id), cell.product ?? b.product!, p => act({ type: 'setCell', id: b.id, cell: selCell, product: p }), true, b);
+      const sel = productSelect(PRODUCT_LIST.filter(p => p.kind !== 'raw').map(p => p.id), cell.product ?? b.product!, p => { confirmChange(b, p, 1, cell.product).then(ok => { if (ok) act({ type: 'setCell', id: b.id, cell: selCell, product: p }); }); }, true, b);
       const rec = cell.product ? Object.entries(PRODUCTS[cell.product].recipe).map(([k, q]) => q + ' ' + PRODUCTS[k as ProductId].name).join(' + ') : '';
       const e = cell.effort ?? 100, rate = cell.rate ?? 100, fe = effortFx(e), P = cell.product ? PRODUCTS[cell.product] : null;
       const uc = cell.product ? unitCost(b, cell.product) : null; const ucE = uc ? uc.materials * fe.inputs + uc.labour / fe.speed : 0;

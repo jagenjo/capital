@@ -4,6 +4,7 @@ import {
   BUILD_TURNS, MEDIA, MEDIA_TERMS, MEDIA_DISCOUNT, MEDIA_CANCEL_MONTHS, ARTICLE_FEE, ARTICLE_MAX, MALL_UNITS, MALL_MIN_BRAND, MALL_FITOUT, MALL_TRAFFIC, MALL_BRAND_BOOST, MALL_LEASE, MALL_PER_CITY, IMPORT_MARKUP, IMPORT_QUALITY, NPC_SHARE_MARKUP, MONTH_NAMES, COMPANY_COLORS, MODULES, FAC_GRID, WORLD_SCALE, WORLD_W, OVERSTAFF_CAP, OVERSTAFF_BONUS,
   type ModuleType,
   type ProductId, type BuildingType, type Terrain,
+  PORTRAIT_COUNT,
 } from './data.js';
 import { buildWorld, nearestCity } from './world.js';
 import { dealAction, aiAnswerDeals } from './deals.js';
@@ -12,6 +13,7 @@ import { hqAction, hqOf, HQ_IMAGE } from './hq.js';
 import { ship, linkCost, shipMult, logisticsAction, carrierOf, refreshUsedTrucks } from './logistics.js';
 import { resolveOrders, resolveCards, dealCards, aiAnswerContracts, settleContracts, friendshipTick, contractAction, contractSource, cancelOrder, answerCard } from './desk.js';
 import type { ExportAlloc, GameState, Settings, City, Company, Building, StoreSlot, Stock, Action, Listing, Ledger, LayoutCell, HarbourGood, Loan, Person, Vacancy, MallInfo, Subsidy, Lot, Deposit } from './types.js';
+import { CFG, onConfig } from './config.js';
 
 // ---------------------------------------------------------------- random
 export function rnd(s: GameState): number {
@@ -28,7 +30,7 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 // ---------------------------------------------------------------- setup
 export const DEFAULT_SETTINGS: Settings = {
   name: 'New game', startCash: 1_000_000, startYear: 1995, maxMonths: 120, targetNetWorth: 10_000_000,
-  aiCompanies: 3, aiSkill: 1, cityCount: 8, maxPlayers: 6, turnIntervalHours: 24, advanceWhenReady: true,
+  aiCompanies: 3, aiSkill: 1, cityCount: 8, citySize: 1, maxPlayers: 6, turnIntervalHours: 24, advanceWhenReady: true,
   seed: Math.floor(Math.random() * 1e9), events: true, starter: true,
 };
 
@@ -41,9 +43,9 @@ export function createGame(settings: Settings): GameState {
     settings, turn: 0, rng: settings.seed | 0, nextId: 1, cities: [], companies: [], buildings: {}, lots: {},
     market: {}, effects: [], news: [], interest: 0.006, finished: false,
   };
-  const names = shuffle(s, [...CITY_NAMES]);
+  const names = shuffle(s, [...CITY_NAMES]); const size = Math.min(3, Math.max(0.4, settings.citySize ?? 1)); // the cities (and towns) start this many times as big as usual
   for (let i = 0; i < settings.cityCount; i++) {
-    const pop = Math.round(rr(s, 150_000, 900_000) / 1000) * 1000;
+    const pop = Math.round(rr(s, 150_000, 900_000) * size / 1000) * 1000;
     s.cities.push({
       id: i, name: names[i % names.length], x: 0, y: 0, pop,
       wealth: round2(rr(s, 0.75, 1.35)), wageIdx: round2(rr(s, 0.85, 1.2)), priceIdx: round2(rr(s, 0.85, 1.25)), radius: 5,
@@ -51,10 +53,10 @@ export function createGame(settings: Settings): GameState {
   }
   const tnames = shuffle(s, [...TOWN_NAMES]);
   for (let i = 0; i < settings.cityCount; i++) {
-    const pop = Math.round(rr(s, 6000, 55000) / 500) * 500;
+    const pop = Math.round(rr(s, 6000, 55000) * size / 500) * 500;
     s.cities.push({ id: settings.cityCount + i, name: tnames[i % tnames.length], x: 0, y: 0, pop, wealth: round2(rr(s, 0.7, 1.25)), wageIdx: round2(rr(s, 0.8, 1.15)), priceIdx: round2(rr(s, 0.85, 1.2)), radius: 2, town: true });
   }
-  { const m = s.cities[0]; m.pop = Math.round(rr(s, 1_400_000, 2_100_000) / 1000) * 1000; m.wealth = round2(rr(s, 1.2, 1.4)); } // the metropolis: sized before the map is drawn
+  { const m = s.cities[0]; m.pop = Math.round(rr(s, 1_400_000, 2_100_000) * size / 1000) * 1000; m.wealth = round2(rr(s, 1.2, 1.4)); } // the metropolis: sized before the map is drawn
   buildWorld(s); ensurePolitics(s);
   refreshHarbours(s); refreshUsedTrucks(s);
   refreshCandidates(s, true);
@@ -80,7 +82,7 @@ export function addCompany(s: GameState, o: { name: string; isAI?: boolean; play
   const used = new Set(s.companies.map(c => c.color));
   const c: Company = {
     id: 'c' + s.nextId++, name: o.name, color: o.color ?? COMPANY_COLORS.find(x => !used.has(x)) ?? '#888',
-    portrait: o.portrait ?? Math.floor(rnd(s) * 72), isAI: !!o.isAI, playerId: o.playerId,
+    portrait: o.portrait ?? Math.floor(rnd(s) * PORTRAIT_COUNT), isAI: !!o.isAI, playerId: o.playerId,
     cash: s.settings.startCash, debt: 0, tech, brand, ledger: emptyLedger(), history: [], ready: !!o.isAI,
     bankrupt: false, negMonths: 0, lossCarry: 0, news: [], loans: [],
   };
@@ -117,7 +119,7 @@ export function lotPrice(s: { cities: City[]; world?: { tiles: string } }, idx: 
 }
 export function laborPool(c: City) { return Math.round(c.pop * 0.004); }
 // ---- the local labour market: the people living round a facility, the jobs others already took, the wage you pay and the name your company has
-export const LABOR_R = 8, LABOR_SHARE = 0.004;
+export let LABOR_R = CFG.LABOR_R, LABOR_SHARE = CFG.LABOR_SHARE;
 /** How good a place to work this company is (0-100): the brands it has built and the tech of its goods. */
 export function companyImage(s: GameState, c: Company): number {
   const ps = new Set<ProductId>(); for (const b of Object.values(s.buildings)) if (b.owner === c.id && !b.building) { if (b.type === 'store') b.slots.forEach(x => { if (x.product) ps.add(x.product); }); else if (b.product && b.type !== 'rd') ps.add(b.product); }
@@ -136,17 +138,17 @@ export interface Labour { people: number; pool: number; taken: number; wage: num
 export function labourMarket(s: GameState, b: Building, wage = b.wage): Labour {
   const c = s.companies.find(x => x.id === b.owner)!; const w = s.world; const people = w ? peopleAround(s, b.idx) : s.cities[b.city].pop; const cw = cityWage(s, b.city);
   let taken = 0; if (w) for (const o of Object.values(s.buildings)) { if (o.id === b.id) continue; if (Math.abs((o.idx % w.w) - (b.idx % w.w)) <= LABOR_R && Math.abs(Math.floor(o.idx / w.w) - Math.floor(b.idx / w.w)) <= LABOR_R) taken += o.workers; }
-  const pool = Math.round(people * LABOR_SHARE); const wageF = clamp(wage / cw, 0.6, 1.5); const image = companyImage(s, c); const imageF = 0.6 + 0.4 * image / 100;
+  const pool = Math.round(people * LABOR_SHARE); const wageF = clamp(wage / cw, CFG.LABOUR_WAGE_MIN, CFG.LABOUR_WAGE_MAX); const image = companyImage(s, c); const imageF = CFG.LABOUR_IMAGE_BASE + (1 - CFG.LABOUR_IMAGE_BASE) * image / 100;
   return { people: Math.round(people), pool, taken, wage, cityWage: cw, wageF: round2(wageF), image, imageF: round2(imageF), available: Math.max(0, Math.round(pool * wageF * imageF - taken)) };
 }
 export function laborUsed(s: GameState, city: number) { let n = 0; for (const b of Object.values(s.buildings)) if (b.city === city) n += b.workers; return n; }
 export function cityWage(s: GameState, city: number): number {
   const c = s.cities[city]; const util = laborUsed(s, city) / laborPool(c);
-  return Math.round(BASE_WAGE * c.wageIdx * (1 + Math.max(0, util - 0.5) * 0.8));
+  return Math.round(BASE_WAGE * c.wageIdx * (1 + Math.max(0, util - CFG.WAGE_UTIL_FREE) * CFG.WAGE_UTIL_SLOPE));
 }
-export const retailRef = (s: GameState, city: number, p: ProductId) => round2(PRODUCTS[p].basePrice * 1.42 * s.market[p].idx * s.cities[city].priceIdx);
+export const retailRef = (s: GameState, city: number, p: ProductId) => round2(PRODUCTS[p].basePrice * CFG.RETAIL_MARKUP * s.market[p].idx * s.cities[city].priceIdx);
 /** Hi-tech products need research before a company can manufacture them. */
-export const UNLOCK_RATE = 3; // an R&D building turns scientist-points into hi-tech unlock progress at this rate
+export let UNLOCK_RATE = CFG.UNLOCK_RATE; // an R&D building turns scientist-points into hi-tech unlock progress at this rate
 export const researchOf = (c: Company, p: ProductId): number => c.research?.[p] ?? 0;
 export const isUnlocked = (c: Company, p: ProductId): boolean => { const d = PRODUCTS[p]; return !d.research || researchOf(c, p) >= d.research; };
 /** A company's level (0-100) in one aspect of a product, and the multiplier it gives: +30% output, -40% shipping, -20% inputs, -60% spoilage at 100. */
@@ -154,14 +156,14 @@ export const aspectLevel = (c: Company, a: Aspect, p: ProductId): number => a ==
 export const aspectMult = (c: Company, a: 'productivity' | 'transportation' | 'efficiency' | 'durability', p: ProductId | null | undefined): number => !p ? 1 : a === 'productivity' ? 1 + ASPECT_FX.productivity * aspectLevel(c, a, p) / 100 : 1 - ASPECT_FX[a] * aspectLevel(c, a, p) / 100;
 export const canResearch = (c: Company, p: ProductId): boolean => { const d = PRODUCTS[p]; return !!d.research && !isUnlocked(c, p) && (!d.after || isUnlocked(c, d.after)); };
 /** Global market: takes leftovers at a discount, and its price sags as more of a good is dumped on it in one month. */
-export const WORLD_DISCOUNT = 0.8, WORLD_DROP = 0.4, WORLD_VOL = 15;
+export let WORLD_DISCOUNT = CFG.WORLD_DISCOUNT, WORLD_DROP = CFG.WORLD_DROP, WORLD_VOL = CFG.WORLD_VOL;
 export const worldPrice = (s: GameState, p: ProductId) => round2(PRODUCTS[p].basePrice * s.market[p].idx * WORLD_DISCOUNT);
 export const worldVolume = (p: ProductId) => PRODUCTS[p].cap * WORLD_VOL;
 export const importPrice = (s: GameState, p: ProductId) => round2(PRODUCTS[p].basePrice * s.market[p].idx * IMPORT_MARKUP);
 export const dist = (s: GameState, a: number, b: number) => s.dist ? s.dist[a][b] : a === b ? 15 : Math.hypot(s.cities[a].x - s.cities[b].x, s.cities[a].y - s.cities[b].y);
 
 // ---- railways: buildings within RAIL_REACH tiles of a track are on that rail network; shipping between two buildings of the same network is cheaper and bigger
-export const RAIL_REACH = 3, RAIL_COST_MUL = 0.5, RAIL_SHIP_MUL = 2.5, SHIP_BASE = 1.2;
+export let RAIL_REACH = CFG.RAIL_REACH, RAIL_COST_MUL = CFG.RAIL_COST_MUL, RAIL_SHIP_MUL = CFG.RAIL_SHIP_MUL, SHIP_BASE = CFG.SHIP_BASE;
 type RailMap = { on: Uint8Array; comp: Int16Array };
 const railCache = new WeakMap<object, RailMap>();
 export function railMap(s: { world?: { w: number; h: number; tiles: string; rails?: { a: number; b: number; tiles: number[] }[] } }): RailMap | null {
@@ -180,9 +182,9 @@ export function railMap(s: { world?: { w: number; h: number; tiles: string; rail
 }
 // ---- hauling: goods travel tile by tile; entering a tile costs: rail or city (downtown/suburb/town hall) 1, road or harbour 5, field / farmland / grass 10, forest 20, mountain (and ore deposits) 100, sea 5.
 // Changing between land and sea costs an extra 500 (loading / unloading at a port).
-export const HAUL_RAIL = 1, HAUL_ROAD = 5, HAUL_FIELD = 10, HAUL_FOREST = 20, HAUL_MOUNTAIN = 100, HAUL_SEA = 5, HAUL_SWITCH = 500;
-export const HAUL_OFF = HAUL_FIELD; // legacy name: open land
-export const HAUL_K = 0.0001; // share of a product's base price per point of path cost
+export let HAUL_RAIL = CFG.HAUL_RAIL, HAUL_ROAD = CFG.HAUL_ROAD, HAUL_FIELD = CFG.HAUL_FIELD, HAUL_FOREST = CFG.HAUL_FOREST, HAUL_MOUNTAIN = CFG.HAUL_MOUNTAIN, HAUL_SEA = CFG.HAUL_SEA, HAUL_SWITCH = CFG.HAUL_SWITCH;
+export let HAUL_OFF = HAUL_FIELD; // legacy name: open land
+export let HAUL_K = CFG.HAUL_K; // share of a product's base price per point of path cost
 const NO_PATH = 65535;
 const fieldCache = new WeakMap<object, Map<number, Uint16Array>>();
 const isSea = (ch: string) => ch === 'a' || ch === 'd' || ch === 'k';
@@ -286,16 +288,16 @@ export function tilePop(s: TileCtx, idx: number): number {
   const c = nearestCity(s.cities, idx); return Math.round(s.cities[c].pop * k / Math.max(1, urbanSums(s)[c]));
 }
 // ---- area of effect: every building feels the 5x5 tiles around it
-export const AREA_R = 2;
+export let AREA_R = CFG.AREA_R;
 /** Radius of the square a building feels / can expand over: farms work a bigger 7x7 area. */
 export const areaR = (type: string): number => (type === 'farm' ? 3 : AREA_R);
-export const HALL_BONUS = 0.3;
+export let HALL_BONUS = CFG.HALL_BONUS;
 export type AreaKind = 'pop' | 'deposits' | 'trees' | 'farmland';
 export interface AreaInfo { kind: AreaKind; hall?: number; pop: number; count: number; max: number; factor: number; quality?: number; qualityName?: string }
 /** Tile quality 0..1: forest density, farmland fertility, suburb services (null for other terrain). */
 export const QUALITY_NAME: Record<string, string> = { t: 'Density', f: 'Fertility', g: 'Fertility', s: 'Services' };
 /** Cities pollute everything within POLLUTION_R tiles: strong at the centre, fading out, stronger for big cities. 0..1 per tile. */
-export const ROAD_POLLUTION = 0.06, POLLUTION_R = 30, POLLUTION_FERT_LOSS = 0.7;
+export let ROAD_POLLUTION = CFG.ROAD_POLLUTION, POLLUTION_R = CFG.POLLUTION_R, POLLUTION_FERT_LOSS = CFG.POLLUTION_FERT_LOSS;
 /** How much a facility fouls the air (0..1): steel mills are the worst, light assembly the least. Only factories pollute. */
 export const FACTORY_POLLUTION: Partial<Record<ProductId, number>> = { steel: 1, chemicals: 0.8, fuel: 0.8, plastics: 0.6, cmaterials: 0.5, cars: 0.5, electronics: 0.35, components: 0.3, appliances: 0.3, fabric: 0.3, pharma: 0.3 };
 export const factoryPollution = (type: string, product: ProductId | null): number => (type === 'factory' && product ? FACTORY_POLLUTION[product] ?? 0.15 : 0);
@@ -331,7 +333,7 @@ const AREA_TERRAIN: Record<string, [AreaKind, string]> = { mine: ['deposits', 'e
 const areaCache = new WeakMap<object, Map<string, number>>();
 /** Extractive facilities (mines, wells, farms, logging camps) only profit from tiles of their square (5x5, farms 7x7) they have bought as expansions. */
 export const EXPAND_TYPES = ['mine', 'copper', 'quarry', 'rare', 'phosmine', 'oil', 'farm', 'forest'];
-export const EXPAND_BONUS = 0.2;
+export let EXPAND_BONUS = CFG.EXPAND_BONUS;
 /** Why tile `idx` cannot be bought as an expansion of building `b` (null = it can). */
 export function expansionIssue(s: TileCtx & { deposits?: Deposit[]; lots: Record<string, Lot>; vacant?: { idx: number }[]; buildings?: Record<string, { idx: number }> }, b: { type: string; idx: number; expand?: number[]; owner?: string }, idx: number): string | null {
   const w = s.world!; const tt = tileOf(s, b.owner, idx); if (!EXPAND_TYPES.includes(b.type) || (b as { off?: boolean }).off) return 'This facility cannot be expanded';
@@ -373,8 +375,8 @@ export function areaInfo(s: TileCtx & { deposits?: Deposit[] }, b: { type: strin
   return { kind: 'pop', hall, pop, count: 0, max: 0, factor: (1 + hall) * (b.type === 'mall' ? 1 : clamp(0.6 + 0.28 * Math.log10(1 + pop / 2000), 0.6, 1.5)) * (sq == null ? 1 : 0.8 + 0.4 * sq), quality: sq ?? undefined, qualityName: sq == null ? undefined : 'Services' };
 }
 // ---- construction: a facility is built out of Construction materials, so its price follows that product's market price
-export const BUILD_UNIT = 1200;        // facility cost / this = tons of Construction materials it takes
-export const OWN_BUILD_FACTOR = 0.35;  // building with materials from your own factory costs this share of the market price
+export let BUILD_UNIT = CFG.BUILD_UNIT;        // facility cost / this = tons of Construction materials it takes
+export let OWN_BUILD_FACTOR = CFG.OWN_BUILD_FACTOR;  // building with materials from your own factory costs this share of the market price
 export interface BuildCand { id: string; owner: string; price: number; qty: number } // id: a factory ('b12', its stock) or one of its export cells ('b12#3')
 export interface BuildQuote { cost: number; units: number; source: 'market' | 'own' | 'other'; from?: string }
 export const buildUnits = (defCost: number) => Math.max(1, Math.ceil(defCost / BUILD_UNIT));
@@ -473,7 +475,7 @@ export const staffCap = (need: number): number => Math.ceil(need * OVERSTAFF_CAP
 /** How much a warehouse can hold of its one product. */
 /** Quality effort of a production line (50-150%, 100 = normal): each 10 points above normal gives +3 quality but takes 2.5% more ingredients per unit
  *  and slows the line 2.5%; below normal it saves ingredients and runs faster, at lower quality. */
-export const EFFORT_MIN = 50, EFFORT_MAX = 150;
+export let EFFORT_MIN = CFG.EFFORT_MIN, EFFORT_MAX = CFG.EFFORT_MAX;
 export const effortFx = (e = 100) => ({ q: 0.3 * (e - 100), inputs: 0.75 + 0.25 * e / 100, speed: 1.25 - 0.25 * e / 100 });
 /** What a production line can make in a month at full efficiency: line capacity x robots x crew x quality-effort speed x its output limit. */
 export const lineCap = (b: Building, i: number): number => { const c = b.layout?.[i]; if (c?.m !== 'line' || !c.product) return 0; return PRODUCTS[c.product].cap * (1 + 0.06 * b.auto) * staffRatio(b, i) * effortFx(c.effort).speed * (c.rate ?? 100) / 100; };
@@ -516,7 +518,7 @@ export function recipeFor(b: Building, i: number): Partial<Record<ProductId, num
 }
 /** Whether product `y` is an ingredient of `x` (in either of its recipes). */
 /** Manure per head of livestock raised; farms that raise livestock do not use fertilizer (they make it). */
-export const MANURE_PER_HEAD = 1.5;
+export let MANURE_PER_HEAD = CFG.MANURE_PER_HEAD;
 export const usesSupply = (b: { product: ProductId | null }, p: ProductId) => !(p === 'fertilizer' && b.product === 'livestock');
 export const usesInput = (x: ProductId, y: ProductId) => !!PRODUCTS[x]?.recipe[y] || !!PRODUCTS[x]?.alt?.[y];
 export function cellCandidates(b: Building, i: number): ProductId[] {
@@ -579,6 +581,29 @@ export function ensureLayout(b: Building) {
   const exportAt = ring.find(cell => !L[cell].m); // the product leaves through an export cell: without one the factory cannot sell
   if (exportAt !== undefined) { L[exportAt] = { m: 'export', product: b.product! }; b.links!.push(flowKey(center, exportAt)); }
   b.layout = L; syncLayout(b);
+}
+/** What it takes to switch a facility from one good to another: a farm destroys its crop and replants (money, then months without a harvest); a factory line retools (a fee, industrial
+ *  machinery when the new good is of another category or hi-tech, and a stopped line while it is done). Machinery from your own stock is used first; the rest is bought at the import price. */
+export interface ChangeQuote { free: boolean; kind: 'none' | 'farm' | 'factory'; fee: number; machines: number; ownUsed: number; machineCost: number; months: number; total: number }
+export const ownMachinery = (bs: Building[], owner: string): number => { let n = 0; for (const b of bs) if (b.owner === owner) { if (b.product === 'machinery' && b.type !== 'factory') n += Math.floor(b.stock.qty); for (const c of b.layout ?? []) if ((c.m === 'export' || c.m === 'warehouse') && c.product === 'machinery') n += Math.floor(c.stock?.qty ?? 0); } return n; };
+function takeOwnMachinery(bs: Building[], owner: string, n: number) {
+  for (const b of bs) { if (b.owner !== owner || n <= 0) continue;
+    if (b.product === 'machinery' && b.type !== 'factory') { const t = Math.min(n, Math.floor(b.stock.qty)); b.stock.qty -= t; n -= t; }
+    for (const c of b.layout ?? []) if ((c.m === 'export' || c.m === 'warehouse') && c.product === 'machinery' && c.stock && n > 0) { const t = Math.min(n, Math.floor(c.stock.qty)); c.stock.qty -= t; n -= t; } }
+}
+/** What planting a farm costs: this many months of the crop's (or herd's) output at its market price, per line (REPLANT_COST). */
+export const plantingCost = (market: Record<string, { idx: number }>, product: ProductId, lines = 1): number => Math.round(PRODUCTS[product].cap * lines * PRODUCTS[product].basePrice * (market[product]?.idx ?? 1) * CFG.REPLANT_COST);
+export function changeQuote(ctx: { market: Record<string, { idx: number }>; buildings: Building[] }, b: Building, to: ProductId, lines = b.lines, from: ProductId | null | undefined = b.product): ChangeQuote {
+  const q: ChangeQuote = { free: true, kind: 'none', fee: 0, machines: 0, ownUsed: 0, machineCost: 0, months: 0, total: 0 };
+  if (!from || from === to || b.building || !PRODUCTS[to]) return q;
+  if (b.type === 'farm') { q.free = false; q.kind = 'farm'; q.fee = plantingCost(ctx.market, to, b.lines); q.months = PRODUCTS[to].grow ?? 2; }
+  else if (b.type === 'factory') {
+    q.free = false; q.kind = 'factory'; q.fee = Math.round(BUILDINGS.factory.cost * CFG.RETOOL_FEE * lines);
+    const cross = PRODUCTS[from].category !== PRODUCTS[to].category, hi = PRODUCTS[to].research != null;
+    q.machines = (cross ? CFG.RETOOL_MACHINES : 0) + (hi ? CFG.RETOOL_MACHINES_HITECH : 0); q.months = q.machines > 0 ? CFG.RETOOL_MONTHS : 0;
+    q.ownUsed = Math.min(q.machines, ownMachinery(ctx.buildings, b.owner)); q.machineCost = Math.round((q.machines - q.ownUsed) * PRODUCTS.machinery.basePrice * (ctx.market.machinery?.idx ?? 1) * IMPORT_MARKUP);
+  }
+  q.total = q.fee + q.machineCost; return q;
 }
 /** After retooling: line cells that made the old product make the new one; import cells are re-assigned to the new recipe inputs. */
 function retoolLayout(b: Building, oldP: ProductId, newP: ProductId) {
@@ -648,13 +673,14 @@ export function capacity(b: Building): number {
   if (!b.product || b.type === 'store' || b.type === 'rd') return 0;
   return PRODUCTS[b.product].cap * b.lines * (1 + 0.06 * b.auto);
 }
-export function slotCapacity(b: Building, p: ProductId): number { return Math.round((PRODUCTS[p].demandPerK ?? 1) * 60 * b.size); }
-function moraleFactor(s: GameState, b: Building) { return clamp(0.55 + 0.45 * (b.wage / cityWage(s, b.city)), 0.55, 1.08); }
+export function slotCapacity(b: Building, p: ProductId): number { return Math.round((PRODUCTS[p].demandPerK ?? 1) * CFG.SLOT_DEMAND_BASE * b.size); }
+function moraleFactor(s: GameState, b: Building) { return clamp(CFG.MORALE_BASE + CFG.MORALE_SLOPE * (b.wage / cityWage(s, b.city)), CFG.MORALE_BASE, CFG.MORALE_MAX); }
 export function efficiency(s: GameState, b: Building): number {
   const staff = b.type === 'factory' && b.layout ? 1 : staffFactor(b.workers, requiredWorkers(b));
   return staff * moraleFactor(s, b) * (0.6 + 0.4 * b.condition / 100) * (1 + mgrBonus(s, b).eff) * areaInfo(s, b).factor;
 }
 function seasonFactor(s: GameState, b: Building): number {
+  if ((b.growUntil ?? -1) > s.turn) return 0; // just replanted: nothing to harvest yet
   let f = 1;
   if (b.type === 'farm' && b.product === 'grain') f *= [0.2, 0.2, 0.5, 0.9, 1.2, 1.4, 1.5, 1.5, 1.4, 1.0, 0.4, 0.2][s.turn % 12] * 1.0;
   for (const e of s.effects) if (e.kind === 'drought' && b.product === 'grain') f *= e.value;
@@ -662,7 +688,7 @@ function seasonFactor(s: GameState, b: Building): number {
 }
 export function companyBuildings(s: GameState, cid: string): Building[] { return Object.values(s.buildings).filter(b => b.owner === cid); }
 // ---- stock market
-export const TOTAL_SHARES = 1_000_000, SHARE_SPREAD = 0.01, SHARE_IMPACT = 0.25, MIN_OWN = 0.51;
+export let TOTAL_SHARES = CFG.TOTAL_SHARES, SHARE_SPREAD = CFG.SHARE_SPREAD, SHARE_IMPACT = CFG.SHARE_IMPACT, MIN_OWN = CFG.MIN_OWN;
 export function ensureEquity(c: Company) {
   c.shares ??= TOTAL_SHARES; c.float ??= 0; c.price ??= 1; c.priceHist ??= [c.price]; c.portfolio ??= {}; c.policy ??= { dividend: 0, invest: 0, target: 'facilities' };
 }
@@ -670,7 +696,7 @@ export const heldTotal = (s: GameState, c: Company): number => s.companies.reduc
 export const treasury = (s: GameState, c: Company): number => (c.shares ?? TOTAL_SHARES) - (c.float ?? 0) - heldTotal(s, c);
 export const portfolioValue = (s: GameState, c: Company): number => Object.entries(c.portfolio ?? {}).reduce((n, [id, q]) => { const o = s.companies.find(x => x.id === id); return n + (o && !o.bankrupt ? q * (o.price ?? 1) : 0); }, 0);
 /** Holding more than half of a company's shares means controlling it: the controlled company is merged into the holder (and its owner loses). */
-export const CONTROL = 0.5;
+export let CONTROL = CFG.CONTROL;
 export function mergeCompany(s: GameState, acq: Company, tgt: Company) {
   ensureEquity(acq); ensureEquity(tgt);
   // other investors in the target are cashed out at the market price (paid from the target's own cash, which the acquirer inherits)
@@ -714,7 +740,7 @@ export function equity(s: GameState, c: Company): number {
   for (const l of Object.values(s.lots)) if (l.owner === c.id) v += l.paid * 0.9;
   return Math.round(v);
 }
-export const MAX_LOANS = 8;
+export let MAX_LOANS = CFG.MAX_LOANS;
 export const pledgedTo = (c: Company, bid: string): Loan | undefined => (c.loans ?? []).find(l => l.collateral.includes(bid));
 /** What a lender would accept as security for a building. */
 export const collateralValue = (b: Building): number => Math.round(b.invested * (0.6 + 0.4 * b.condition / 100));
@@ -735,7 +761,7 @@ export function loanDue(L: Loan) {
   return { interest: Math.round(L.principal * L.rate * (L.defaulted ? 2 : 1)), principal };
 }
 export const maxDebt = (s: GameState, c: Company) => Math.max(0, Math.round((300_000 + 0.6 * Math.max(0, netWorth(s, c) + c.debt)) / 10000) * 10000);
-export const overdraftLimit = (s: GameState, c: Company) => Math.round(150_000 + 0.2 * Math.max(0, netWorth(s, c)));
+export const overdraftLimit = (s: GameState, c: Company) => Math.round(CFG.OVERDRAFT_BASE + CFG.OVERDRAFT_NW * Math.max(0, netWorth(s, c)));
 
 /** Where a building's goods for sale sit: a factory sells only through its export cells; other facilities sell from their stock. */
 export const salePool = (b: Building, p: ProductId): Stock[] => b.type === 'factory' ? (b.layout ?? []).filter(c => c.m === 'export' && c.product === p && c.stock).map(c => c.stock!) : b.product === p ? [b.stock] : [];
@@ -821,7 +847,8 @@ export function applyAction(s: GameState, cid: string, a: Action): Res {
       const grant = sub?.reward === 'land' ? Math.round(lotPrice(s, a.idx, t) * sub.amount) : 0;
       const grid = a.btype === 'factory' ? gridChoice(t, a.grid) : undefined; const defCost = Math.round(def.cost * (grid ? gridPrice(t, grid) : a.btype === 'oil' ? offshoreMult(t) : 1));
       const quote = quoteBuild(s.market.cmaterials.idx, cid, defCost, buildCands(s));
-      const tax = Math.round((landCost + quote.cost) * buildTaxRate(s.cities[cityId])); const total = Math.max(0, landCost + quote.cost - grant) + tax; // the city's tax on the purchase and the works
+      const plant = a.btype === 'farm' && product ? plantingCost(s.market, product) : 0; // a new farm is planted: seed and ploughing
+      const tax = Math.round((landCost + quote.cost) * buildTaxRate(s.cities[cityId])); const total = Math.max(0, landCost + quote.cost - grant) + tax + plant; // the city's tax on the purchase and the works
       if (!canPay(total)) return err(`Not enough cash (need ${fmtMoney(total)})`);
       pay(total); c.ledger.tax += tax;
       if (quote.from) { const sb = s.buildings[quote.from.split('#')[0]]; buildStock(s, quote.from)!.qty -= quote.units; (sb.out ??= {}).build = (sb.out.build ?? 0) + quote.units;
@@ -833,6 +860,7 @@ export function applyAction(s: GameState, cid: string, a: Action): Res {
       if (a.btype === 'supermarket') b.slots.forEach((sl, i) => { const sp = SUPER_PRODUCTS[i]; sl.product = sp; sl.price = retailRef(s, cityId, sp); sl.order = 100; });
       s.buildings[b.id] = b;
       b.building = BUILD_TURNS[a.btype];
+      if (a.btype === 'farm' && product) { c.ledger.purchases += plant; b.report.purchases += plant; b.growUntil = s.turn + BUILD_TURNS.farm + (PRODUCTS[product].grow ?? 2); } // the first harvest comes once it is built and the crop has grown
       if (a.btype === 'mall') s.news.push({ turn: s.turn, kind: 'info', tag: 'announce', text: `${c.name} announces a shopping mall in ${s.cities[cityId].name}, opening in ${b.building} months. Units can be rented from now on.` });
       if (sub) claimSubsidy(s, c, sub, grant);
       return { ok: true, info: b.id };
@@ -904,9 +932,12 @@ export function applyAction(s: GameState, cid: string, a: Action): Res {
       if (b.type === 'factory' && (!PRODUCTS[a.product] || PRODUCTS[a.product].kind === 'raw')) return err('Factories make manufactured goods');
       if (b.type === 'factory' && !isUnlocked(c, a.product)) return err(PRODUCTS[a.product].name + ' is hi-tech: research it first');
       if (a.product === b.product) return OK;
-      if (b.type === 'factory') { const cost = Math.round(def.cost * 0.15 * b.lines); if (!canPay(cost)) return err('Cannot afford retooling'); pay(cost); b.inputs = {}; b.sources = {}; }
+      const mine = Object.values(s.buildings).filter(o => o.owner === cid); const q = changeQuote({ market: s.market, buildings: mine }, b, a.product);
+      if (!q.free) { if (!canPay(q.total)) return err(`Cannot afford ${q.kind === 'farm' ? 'replanting' : 'retooling'}: it needs ${fmtMoney(q.total)}`); pay(q.total); c.ledger.purchases += q.total; b.report.purchases += q.total; takeOwnMachinery(mine, cid, q.ownUsed); }
+      if (b.type === 'factory') { b.inputs = {}; b.sources = {}; }
       const oldP = b.product; b.product = a.product; b.stock = emptyStock();
-      if (b.type === 'factory' && oldP) retoolLayout(b, oldP, a.product);
+      if (b.type === 'farm') { if (q.months > 0) b.growUntil = s.turn + q.months; if (a.product !== 'livestock') delete b.by; } // the old crop is destroyed; the new one needs months to grow
+      if (b.type === 'factory' && oldP) { retoolLayout(b, oldP, a.product); if (q.months > 0) for (const cl of b.layout ?? []) if (cl.m === 'line' && cl.product === a.product) cl.idleUntil = s.turn + q.months; }
       if (b.type !== 'rd') b.listPrice = round2(PRODUCTS[a.product].basePrice * s.market[a.product].idx);
       return OK;
     }
@@ -973,6 +1004,10 @@ export function applyAction(s: GameState, cid: string, a: Action): Res {
         if (a.product !== undefined) {
           if (!a.product || !PRODUCTS[a.product] || PRODUCTS[a.product].kind === 'raw') return err('Production lines manufacture goods, not raw materials');
           if (!isUnlocked(c, a.product)) return err(PRODUCTS[a.product].name + ' is hi-tech: research it first');
+          if (cell.product && cell.product !== a.product && !b.building) { // changing what a line makes: a fee, perhaps machinery, and the line stops for a while
+            const mine = Object.values(s.buildings).filter(o => o.owner === cid); const qq = changeQuote({ market: s.market, buildings: mine }, b, a.product, 1, cell.product);
+            if (!qq.free) { if (!canPay(qq.total)) return err(`Cannot afford retooling this line: it needs ${fmtMoney(qq.total)}`); pay(qq.total); c.ledger.purchases += qq.total; b.report.purchases += qq.total; takeOwnMachinery(mine, cid, qq.ownUsed); if (qq.months > 0) cell.idleUntil = s.turn + qq.months; }
+          }
           cell.product = a.product;
         }
         if (a.rate !== undefined) cell.rate = clamp(Math.round(num(a.rate, 0, 100) / 5) * 5, 0, 100);
@@ -1252,7 +1287,7 @@ export function harbourStocks(cities: { port?: boolean; harbour?: HarbourGood[] 
   if (!source.startsWith('harbour:')) return undefined; const c = cities[+source.slice(8)];
   return c?.port ? c.harbour?.find(g => g.product === product && g.qty > 0.5) : undefined;
 }
-const HARBOUR_SLOTS = 4, HARBOUR_LIFE = 12;
+let HARBOUR_SLOTS = CFG.HARBOUR_SLOTS, HARBOUR_LIFE = CFG.HARBOUR_LIFE;
 function newHarbourGood(s: GameState, exclude: ProductId[], since: number): HarbourGood {
   const pool = PRODUCT_LIST.filter(p => !exclude.includes(p.id)); const p = pool[Math.floor(rnd(s) * pool.length)];
   return { product: p.id, qty: Math.round(p.cap * rr(s, 2, 5)), mult: round2(rr(s, 0.92, 1.08)), since };
@@ -1523,7 +1558,7 @@ function removeBuilding(s: GameState, b: Building) {
 function updateMarket(s: GameState) {
   for (const p of PRODUCT_LIST) {
     const m = s.market[p.id]; m.prev = m.idx;
-    m.idx = clamp(m.idx + (1 - m.idx) * 0.12 + rr(s, -0.03, 0.03), 0.6, 1.8);
+    m.idx = clamp(m.idx + (1 - m.idx) * CFG.MARKET_REVERT + rr(s, -CFG.MARKET_NOISE, CFG.MARKET_NOISE), CFG.MARKET_MIN, CFG.MARKET_MAX);
     m.demand = 1;
   }
   s.effects = s.effects.filter(e => e.until > s.turn);
@@ -1549,13 +1584,13 @@ function updateMarket(s: GameState) {
 function produceFactory(s: GameState, b: Building, c: Company, eff: number, fx: ReturnType<typeof moduleStats>, storage: number): string {
   const L = b.layout!; const final = b.product!; const room = Math.max(0, storage - b.stock.qty);
   const capLeft = new Map<number, number>();
+  const notes = new Set<string>();
   L.forEach(cell => { cell.made = 0; cell.madeQ = 0; cell.moved = 0; }); // this month's per-cell report
-  L.forEach((cell, i) => { if (cell.m === 'line' && cell.product) capLeft.set(i, lineCap(b, i) * eff * aspectMult(c, 'productivity', cell.product) * (1 + expBonus(b, cell.product))); });
+  L.forEach((cell, i) => { if (cell.m === 'line' && cell.product) { const retool = (cell.idleUntil ?? -1) > s.turn; capLeft.set(i, retool ? 0 : lineCap(b, i) * eff * aspectMult(c, 'productivity', cell.product) * (1 + expBonus(b, cell.product))); if (retool) notes.add('Line #' + (i + 1) + ' is being retooled for ' + PRODUCTS[cell.product].name + ' (' + (cell.idleUntil! - s.turn) + ' more month' + (cell.idleUntil! - s.turn === 1 ? '' : 's') + ').'); } });
   const impLeft = new Map<number, number>();
   L.forEach((cell, i) => { if (cell.m === 'import' && cell.product) impLeft.set(i, PRODUCTS[cell.product].cap * 3 * staffRatio(b, i)); });
   const ORDER: Record<string, number> = { warehouse: 0, import: 1, line: 2 }; // inputs come from warehouses first (stock already paid for), then import cells, then other lines
   const neigh = (i: number) => incoming(b, i).filter(j => ORDER[L[j].m ?? ''] !== undefined).sort((p, q) => ORDER[L[p].m!] - ORDER[L[q].m!] || p - q);
-  const notes = new Set<string>();
   const capTotal = new Map(capLeft); const usedBy = new Map<string, number>(); // a line's split: each linked cell may take its share of the line's capacity
   const quota = (i: number, to: number) => { const sp = L[i].split; if (!sp || to < 0) return Infinity; return Math.max(0, (sp[to] ?? 0) / 100 * (capTotal.get(i) ?? 0) - (usedBy.get(i + '>' + to) ?? 0)); };
   const make = (i: number, wanted: number, path: Set<number>, to = -1): { qty: number; q: number } => {
@@ -1637,7 +1672,7 @@ function produce(s: GameState, b: Building) {
     b.report.note = note.trim(); return;
   }
   let max = Math.min(capacity(b) * (b.target / 100) * eff, Math.max(0, storage - b.stock.qty));
-  let inputQ = 60, note = '';
+  let inputQ = 60, note = (b.growUntil ?? -1) > s.turn ? `Replanted with ${def.name.toLowerCase()}: the first harvest comes in ${b.growUntil! - s.turn} month${b.growUntil! - s.turn === 1 ? '' : 's'}. ` : '';
   const recipe = Object.entries(def.recipe) as [ProductId, number][];
   if (recipe.length) {
     // fetch inputs for this month's potential production
@@ -1665,7 +1700,7 @@ function produce(s: GameState, b: Building) {
     const fill = need > 0 ? Math.min(1, st.qty / need) : 1; st.qty = Math.max(0, st.qty - need * fill);
     if (fill < 0.999) { max *= SUPPLY_HAND + (1 - SUPPLY_HAND) * fill; note += (src ? 'Short of ' : 'No source for ') + PRODUCTS[p].name.toLowerCase() + (p === 'fertilizer' ? ': poorer harvest. ' : ': working by hand. '); }
   }
-  if (eff < 0.95) note += `Efficiency ${(eff * 100).toFixed(0)}% (staff ${b.workers}/${requiredWorkers(b)}, cond ${b.condition.toFixed(0)}%). `;
+  if (eff < 0.95 && !((b.growUntil ?? -1) > s.turn)) note += `Efficiency ${(eff * 100).toFixed(0)}% (staff ${b.workers}/${requiredWorkers(b)}, cond ${b.condition.toFixed(0)}%). `;
   const q = clamp(0.6 * (25 + 0.75 * Math.max(c.tech[b.product!], b.localQ ?? 0)) + 0.4 * inputQ + 3 * (fx?.qa ?? 0), 5, 100);
   addStock(b.stock, max, q);
   if (b.product === 'livestock') { // livestock farms also produce manure: a by-product with its own stock, sold to anyone (fertilizer factories)
@@ -1677,7 +1712,7 @@ function produce(s: GameState, b: Building) {
 }
 
 /** Supermarket variety bonus: with more than 4 goods on sale (shelf stocked and priced) customers like it more: +20% for 5, +40% for 6. */
-export const SUPER_MIN_GOODS = 4, SUPER_BONUS_PER_GOOD = 0.2;
+export let SUPER_MIN_GOODS = CFG.SUPER_MIN_GOODS, SUPER_BONUS_PER_GOOD = CFG.SUPER_BONUS_PER_GOOD;
 export const superGoods = (b: Building) => b.slots.filter(x => x.product && x.stock.qty >= 0.5 && x.price > 0).length;
 export const superBonus = (b: Building) => b.super ? Math.max(0, superGoods(b) - SUPER_MIN_GOODS) * SUPER_BONUS_PER_GOOD : 0;
 
@@ -1717,7 +1752,7 @@ export function areaDemand(s: TileCtx & { market: Record<string, { demand: numbe
   const season = (p: ProductId) => p === 'fuel' ? 1 + 0.1 * Math.sin(((s.turn ?? 0) % 12) / 12 * 2 * Math.PI) : 1;
   for (const city of s.cities) for (const t of T[city.id] ?? []) {
     if (Math.abs(t.idx % W - x0) > r || Math.abs(((t.idx / W) | 0) - y0) > r) continue; const pop = tilePop(s, t.idx); if (pop <= 0) continue;
-    for (const p of PRODUCT_LIST) { if (p.kind !== 'consumer') continue; const lux = p.basePrice > 500 ? 1.5 : 0.5; const taste = TASTE[p.id] ?? [1, 1];
+    for (const p of PRODUCT_LIST) { if (p.kind !== 'consumer') continue; const lux = p.basePrice > CFG.LUXURY_PRICE ? CFG.WEALTH_EXP_LUX : CFG.WEALTH_EXP_BASIC; const taste = TASTE[p.id] ?? [1, 1];
       out.set(p.id, (out.get(p.id) ?? 0) + pop * (p.demandPerK! / 1000) * Math.pow(city.wealth, lux) * (s.market[p.id]?.demand ?? 1) * season(p.id) * taste[t.k]); }
   }
   return [...out].map(([product, demand]) => ({ product, demand })).sort((a, b2) => b2.demand - a.demand);
@@ -1753,7 +1788,7 @@ export const GROW_LUX: ProductId[] = ['alcohol', 'computers', 'phones', 'tvs', '
 export const GROW_ALL: ProductId[] = [...GROW_BASIC, ...GROW_LUX];
 /** A need counts as met when real shops sold the tile GROW_SHARE of its demand; luxury downtown needs GROW_LUX_FILL of its luxuries met.
  *  Production within PROD_R tiles (value per month) makes growth likelier: PROD_REF of it doubles the chance, up to x3. */
-export const GROW_SHARE = 0.15, GROW_LUX_FILL = 0.3, PROD_R = 6, PROD_REF = 400000;
+export let GROW_SHARE = CFG.GROW_SHARE, GROW_LUX_FILL = CFG.GROW_LUX_FILL, PROD_R = CFG.PROD_R, PROD_REF = CFG.PROD_REF;
 /** Units of each growth product the shops sold to a tile last month, and what the tile wanted. */
 export function tileServed(s: { served?: Record<string, number[]> }, idx: number): { product: ProductId; got: number; need: number }[] {
   const a = s.served?.[String(idx)]; const n = GROW_ALL.length;
@@ -1883,18 +1918,18 @@ function retail(s: GameState) {
     const local = [...new Set(reach.flat())];
     for (const p of PRODUCT_LIST) {
       if (p.kind !== 'consumer') continue;
-      const refP = retailRef(s, city.id, p.id); const lux = p.basePrice > 500 ? 1.5 : 0.5; const taste = TASTE[p.id] ?? [1, 1];
+      const refP = retailRef(s, city.id, p.id); const lux = p.basePrice > CFG.LUXURY_PRICE ? CFG.WEALTH_EXP_LUX : CFG.WEALTH_EXP_BASIC; const taste = TASTE[p.id] ?? [1, 1];
       const f = p.demandPerK! / 1000 * Math.pow(city.wealth, lux) * s.market[p.id].demand * season(p.id);
       const es = new Map<number, E>();
       for (const k of local) {
         const b = stores[k]; const sl = b.slots.find(x => x.product === p.id); if (!sl || sl.stock.qty < 0.5 || sl.price <= 0) continue;
         const c = s.companies.find(x => x.id === b.owner)!; const staffEff = staffFactor(b.workers, requiredWorkers(b)) * moraleFactor(s, b);
         const mallB = b.mall ? MALL_TRAFFIC * (0.8 + 0.2 * (s.buildings[b.mall]?.condition ?? 100) / 100) : 1;
-        const attr = (1 + DECOR_ATTRACT * (b.decor ?? 0) / 100) * Math.pow(refP / sl.price, 2.2) * Math.pow(0.4 + sl.stock.q / 80, 1.3) * (1 + c.brand[p.id] / (b.mall ? 60 / MALL_BRAND_BOOST : 60)) * areaInfo(s, b).factor * mallB * (0.5 + 0.5 * staffEff) * (b.super ? 1 + superBonus(b) : 1);
+        const attr = (1 + DECOR_ATTRACT * (b.decor ?? 0) / 100) * Math.pow(refP / sl.price, CFG.DEMAND_PRICE_EXP) * Math.pow(0.4 + sl.stock.q / 80, CFG.DEMAND_QUALITY_EXP) * (1 + c.brand[p.id] / (b.mall ? CFG.DEMAND_BRAND_DIV / MALL_BRAND_BOOST : CFG.DEMAND_BRAND_DIV)) * areaInfo(s, b).factor * mallB * (0.5 + 0.5 * staffEff) * (b.super ? 1 + superBonus(b) : 1);
         // a shop already selling this product to another city's tiles shares the capacity left
-        const prev = sl.sold; es.set(k, { sl, b, price: sl.price, attr, cap: Math.max(0, Math.min(sl.stock.qty, slotCapacity(b, p.id) * Math.max(0.1, staffEff) * 1.3) - prev), sold: 0, req: 0, lost: 0 });
+        const prev = sl.sold; es.set(k, { sl, b, price: sl.price, attr, cap: Math.max(0, Math.min(sl.stock.qty, slotCapacity(b, p.id) * Math.max(0.1, staffEff) * CFG.SLOT_OVERSHOOT) - prev), sold: 0, req: 0, lost: 0 });
       }
-      const npcAttr = Math.pow(1 / NPC_SHARE_MARKUP, 2.2) * Math.pow(0.4 + 40 / 80, 1.3) * 1.15, npcPrice = refP * NPC_SHARE_MARKUP; let npcSold = 0;
+      const npcAttr = Math.pow(1 / NPC_SHARE_MARKUP, CFG.DEMAND_PRICE_EXP) * Math.pow(0.4 + 40 / 80, CFG.DEMAND_QUALITY_EXP) * CFG.NPC_ATTRACT, npcPrice = refP * NPC_SHARE_MARKUP; let npcSold = 0;
       const g = gi.get(p.id);
       const rem = T.map((t, i) => {
         const d = pops[i] * f * taste[t.k]; dem[p.id] = (dem[p.id] ?? 0) + d;
@@ -1961,7 +1996,7 @@ function closeBooks(s: GameState, c: Company) {
   let taxable = pretax - c.lossCarry; c.lossCarry = 0;
   if (taxable < 0) { c.lossCarry = -taxable; taxable = 0; }
   let taxCut = 0; if (c.taxBreak) { if (s.turn >= c.taxBreak.until) { c.news.push({ turn: s.turn, text: `The tax break from ${s.cities[c.taxBreak.city].name} has ended.` }); c.taxBreak = undefined; } else if (Object.values(s.buildings).some(b => b.owner === c.id && b.city === c.taxBreak!.city)) taxCut = c.taxBreak.cut; }
-  L.tax = Math.round(taxable * 0.25 * localTaxFactor(s, c) * (1 - taxCut));
+  L.tax = Math.round(taxable * CFG.CORP_TAX * localTaxFactor(s, c) * (1 - taxCut));
   L.profit = pretax - L.tax;
   c.cash -= L.wages + L.maint + L.ads + L.interest + L.tax;
   c.cash = Math.round(c.cash);
@@ -2079,7 +2114,7 @@ function aiSeed(s: GameState, c: Company) {
   for (const city of cities) { const st = tryBuild(s, c, 'store', picks[0], city.id); if (!st) continue;
     if (picks.filter(p => PRODUCTS[p].category === PRODUCTS[picks[0]].category).length > st.slots.length) applyAction(s, c.id, { type: 'upgradeShelves', id: st.id }); // an AI shop pays for the shelves it needs
     const catP = PRODUCTS[picks[0]].category; picks.filter(p => PRODUCTS[p].category === catP).slice(0, st.slots.length).forEach((p, i) => { st.slots[i] = { ...st.slots[i], product: p, price: retailRef(s, st.city, p), order: 100, source: '' }; }); }
-  for (const b of mine()) { b.building = 0; seasoned(b, 6, 40, rnd(s)); } // AI facilities are not new: they already have experience
+  for (const b of mine()) { b.building = 0; b.growUntil = undefined; seasoned(b, 6, 40, rnd(s)); } // AI facilities are not new: they already have experience
   aiManage(s, c); for (const b of mine()) seedRunning(b, () => rnd(s), seasonFactor({ ...s, turn: s.turn + 11 } as GameState, b)); // staffed first: stock and last month's output depend on the crews
   c.cash = Math.round(start * 2); // working capital for the first months (the owners put it in), so the chain does not stall on day one
 }
@@ -2087,7 +2122,7 @@ function aiSeed(s: GameState, c: Company) {
 // ---------------------------------------------------------------- local businesses
 /** Independent farms and workshops that belong to nobody: they make a little, sell it to anyone, and can be bought. */
 export const LOCAL_ID = 'local';
-const LOCAL_OUT = 0.16; // monthly output as a share of a normal line
+let LOCAL_OUT = CFG.LOCAL_OUT; // monthly output as a share of a normal line
 const LOCAL_FARM: ProductId[] = ['grain', 'corn', 'vegetables', 'fruits', 'livestock', 'cotton'];
 const LOCAL_WORK: ProductId[] = ['bread', 'dairy', 'meat', 'canned', 'clothing', 'furniture', 'beverages', 'alcohol'];
 const localCo = (s: GameState): Company => s.companies.find(c => c.local) ?? (() => { const c = addCompany(s, { name: 'Local business', isAI: true, color: '#b9a27a' }); c.local = true; c.cash = 1e9; c.ready = true; return c; })();
@@ -2148,15 +2183,25 @@ function seedRunning(b: Building, r01: () => number, season = 1) {
   }
   b.prodHist = [0.9, 1.05, 1].map(k => ({ p: rd1(made * k * jit()), s: rd1(sold * k * jit()), q: b.type === 'store' ? undefined : Q })); // the last few months
 }
+/** The small businesses a new company can start with: a farm (or logging camp), a factory and a shop selling what it makes. Each new company gets one, and companies in the same game get different ones while there are chains left. */
+export const STARTER_CHAINS: ProductId[] = ['bread', 'dairy', 'meat', 'furniture', 'sugar'];
 /** A human company starts with one small business that already runs and earns: a farm, a bakery fed by it and a shop selling the bread (built, staffed, stocked; it costs nothing).
  *  Everything can be changed or sold; the player's cash is untouched. */
 export function seedStarter(s: GameState, c: Company): boolean {
   const start = c.cash; c.cash += 8_000_000; const mine = () => companyBuildings(s, c.id);
-  const home = [...s.cities].filter(x => !x.town).sort((a, b) => b.pop - a.pop)[Math.min(3, s.cities.length - 1) > 2 ? 2 : 0].id; // a big but not the biggest city: cheaper land, still plenty of customers
-  for (const q of chainOf('bread')) if (!mine().some(b => b.product === q && b.type !== 'store')) tryBuild(s, c, aiBtype(q), q, home, 2); // a small 2x2 factory to start with
-  const st = tryBuild(s, c, 'store', 'bread', home); if (st) st.slots[0] = { ...st.slots[0], product: 'bread', price: retailRef(s, st.city, 'bread'), order: 100, source: '' };
-  for (const b of mine()) { b.building = 0; seasoned(b, 12, 30, rnd(s)); } // the starter business has been running for a while
+  // a big but not the biggest city (cheaper land, still plenty of customers), and the one with the most unemployed people left, so that the companies of one game do not all fight for the same workers
+  const bigs = [...s.cities].filter(x => !x.town).sort((a, b) => b.pop - a.pop); const crowd = (city: City) => Object.values(s.buildings).filter(b => b.city === city.id && b.type !== 'store').reduce((n, b) => n + b.workers, 0) / Math.max(1, city.pop);
+  const home = [...(bigs.slice(2, 7).length ? bigs.slice(2, 7) : bigs)].sort((a, b) => crowd(a) - crowd(b) || b.pop - a.pop)[0].id;
+  // the chain: the one fewest other players started with (at random among ties), so that companies do not all begin alike
+  const taken = s.companies.filter(o => o.id !== c.id && !o.isAI && !o.local && o.starter).map(o => o.starter!); const uses = (p: ProductId) => taken.filter(x => x === p).length;
+  const least = Math.min(...STARTER_CHAINS.map(uses)); const pool = STARTER_CHAINS.filter(p => uses(p) === least); const good = pool[Math.floor(rnd(s) * pool.length)]; c.starter = good;
+  for (const q of chainOf(good)) if (!mine().some(b => b.product === q && b.type !== 'store')) tryBuild(s, c, aiBtype(q), q, home, 2); // a small 2x2 factory to start with
+  const st = tryBuild(s, c, 'store', good, home);
+  if (st) { st.size = clamp(Math.ceil(PRODUCTS[good].cap * 0.8 / ((PRODUCTS[good].demandPerK ?? 1) * CFG.SLOT_DEMAND_BASE)), 1, 3); // the shop is as big as the factory needs: goods with little demand per person (furniture, sugar) need a bigger shop
+    st.slots[0] = { ...st.slots[0], product: good, price: retailRef(s, st.city, good), order: slotCapacity(st, good), source: '' }; }
+  for (const b of mine()) { b.building = 0; b.growUntil = undefined; seasoned(b, 12, 30, rnd(s)); } // the starter business has been running for a while
   aiManage(s, c); for (const b of mine()) seedRunning(b, () => rnd(s), seasonFactor({ ...s, turn: s.turn + 11 } as GameState, b)); // staffed first: stock and last month's output depend on the crews
+  for (const b of mine()) if (b.type === 'factory') for (const cl of b.layout ?? []) if (cl.m === 'export') cl.listPrice = null; // what the factory makes goes to the own shop first (the AI manager had switched on "sell to everyone"): rivals could otherwise empty it
   const ok = mine().length > 0; c.cash = start; return ok;
 }
 function aiManage(s: GameState, c: Company) {
@@ -2275,7 +2320,7 @@ export function rankings(s: GameState) {
 
 // ---------------------------------------------------------------- personnel
 export const MAX_STAFF = { manager: 2, advisor: 1, scientist: 4 };
-export const MAX_SCIENTISTS_PER_LAB = 3;
+export let MAX_SCIENTISTS_PER_LAB = CFG.MAX_SCIENTISTS_PER_LAB;
 export const PERSON_NAME: Record<Person['kind'], string> = { manager: 'manager', advisor: 'advisor', scientist: 'scientist' };
 export const ADVISOR_SPECS: Record<string, string> = { market: 'Market analyst', finance: 'Financial advisor', production: 'Operations consultant', intel: 'Competitive intelligence' };
 const FIRST = ['Alice', 'Bruno', 'Carla', 'Dmitri', 'Elena', 'Farid', 'Grace', 'Hiro', 'Ines', 'Jonas', 'Kofi', 'Lena', 'Marco', 'Nadia', 'Oscar', 'Priya', 'Quinn', 'Rosa', 'Sven', 'Tara', 'Umar', 'Vera', 'Walt', 'Yara', 'Zed'];
@@ -2284,7 +2329,7 @@ const MGR_SPECS: BuildingType[] = ['farm', 'forest', 'mine', 'copper', 'quarry',
 function makePerson(s: GameState, kind: Person['kind']): Person {
   const stat = () => clamp(Math.round(2 + rnd(s) * rnd(s) * 8 + rnd(s) * 2), 1, 10); // mostly mediocre, rarely brilliant
   const p: Person = {
-    id: 'p' + s.nextId++, name: FIRST[Math.floor(rnd(s) * FIRST.length)] + ' ' + LAST[Math.floor(rnd(s) * LAST.length)], portrait: Math.floor(rnd(s) * 72),
+    id: 'p' + s.nextId++, name: FIRST[Math.floor(rnd(s) * FIRST.length)] + ' ' + LAST[Math.floor(rnd(s) * LAST.length)], portrait: Math.floor(rnd(s) * PORTRAIT_COUNT),
     age: 26 + Math.floor(rnd(s) * 36), kind, term: [12, 12, 18, 24][Math.floor(rnd(s) * 4)], spec: '', eff: 0, prod: 0, exp: 0, skill: 0, salary: 0,
   };
   if (kind === 'manager') {
@@ -2366,7 +2411,7 @@ export function advice(s: GameState, c: Company): { topic: string; text: string;
 }
 
 // ---------------------------------------------------------------- real estate: vacant facilities for sale
-export const VACANT_MAX = 10, VACANT_LIFE = 8;
+export let VACANT_MAX = CFG.VACANT_MAX, VACANT_LIFE = CFG.VACANT_LIFE;
 const VACANT_WEIGHTS: [BuildingType, number][] = [['factory', 30], ['store', 24], ['farm', 14], ['forest', 8], ['mine', 5], ['copper', 5], ['quarry', 5], ['rare', 3], ['oil', 6], ['rd', 5]];
 const ORIGIN_TEXT = { closure: 'after the owner went out of business', bankrupt: 'from a liquidated company', estate: 'from an estate sale' };
 /** Offer one facility for sale on a free tile. Costs 45-65% of a new building, but is worn. */
@@ -2425,7 +2470,7 @@ export function mallInfos(s: GameState): MallInfo[] {
 }
 
 // ---------------------------------------------------------------- city subsidies
-export const SUBSIDY_LIFE = 10, SUBSIDY_MAX = 5;
+export let SUBSIDY_LIFE = CFG.SUBSIDY_LIFE, SUBSIDY_MAX = CFG.SUBSIDY_MAX;
 const SUB_KINDS: BuildingType[] = ['factory', 'factory', 'store', 'store', 'rd', 'mall'];
 /** An open offer that this construction would claim: the first of its kind in that city's area. */
 export function openSubsidy(s: GameState, city: number, kind: BuildingType, product: ProductId | null): Subsidy | undefined {
@@ -2473,7 +2518,7 @@ function completeBuilding(s: GameState, b: Building) {
 }
 
 // ---------------------------------------------------------------- contracts
-export const OFFER_WINDOW = 3; // months before a contract ends in which rivals may make an offer
+export let OFFER_WINDOW = CFG.OFFER_WINDOW; // months before a contract ends in which rivals may make an offer
 /** A person on the job market (candidate) or a contract about to end (employee of any company). */
 function bidTarget(s: GameState, id: string): { p: Person; employer?: Company } | null {
   const cand = (s.candidates ?? []).find(x => x.id === id); if (cand) return { p: cand };
@@ -2505,3 +2550,12 @@ function resolveContracts(s: GameState) {
     }
   }
 }
+
+// ---- the economy's tunable values follow the config (shared/config.ts): these constants are copied from it now and after every change
+onConfig(() => {
+  LABOR_R = CFG.LABOR_R; LABOR_SHARE = CFG.LABOR_SHARE; UNLOCK_RATE = CFG.UNLOCK_RATE; WORLD_DISCOUNT = CFG.WORLD_DISCOUNT; WORLD_DROP = CFG.WORLD_DROP; WORLD_VOL = CFG.WORLD_VOL; RAIL_REACH = CFG.RAIL_REACH; RAIL_COST_MUL = CFG.RAIL_COST_MUL; RAIL_SHIP_MUL = CFG.RAIL_SHIP_MUL; SHIP_BASE = CFG.SHIP_BASE; HAUL_RAIL = CFG.HAUL_RAIL; HAUL_ROAD = CFG.HAUL_ROAD; HAUL_FIELD = CFG.HAUL_FIELD; HAUL_FOREST = CFG.HAUL_FOREST; HAUL_MOUNTAIN = CFG.HAUL_MOUNTAIN; HAUL_SEA = CFG.HAUL_SEA; HAUL_SWITCH = CFG.HAUL_SWITCH; HAUL_K = CFG.HAUL_K; AREA_R = CFG.AREA_R; HALL_BONUS = CFG.HALL_BONUS; ROAD_POLLUTION = CFG.ROAD_POLLUTION; POLLUTION_R = CFG.POLLUTION_R; POLLUTION_FERT_LOSS = CFG.POLLUTION_FERT_LOSS; EXPAND_BONUS = CFG.EXPAND_BONUS; BUILD_UNIT = CFG.BUILD_UNIT; OWN_BUILD_FACTOR = CFG.OWN_BUILD_FACTOR; EFFORT_MIN = CFG.EFFORT_MIN; EFFORT_MAX = CFG.EFFORT_MAX; MANURE_PER_HEAD = CFG.MANURE_PER_HEAD; TOTAL_SHARES = CFG.TOTAL_SHARES; SHARE_SPREAD = CFG.SHARE_SPREAD; SHARE_IMPACT = CFG.SHARE_IMPACT; MIN_OWN = CFG.MIN_OWN; CONTROL = CFG.CONTROL; MAX_LOANS = CFG.MAX_LOANS; HARBOUR_SLOTS = CFG.HARBOUR_SLOTS; HARBOUR_LIFE = CFG.HARBOUR_LIFE; SUPER_MIN_GOODS = CFG.SUPER_MIN_GOODS; SUPER_BONUS_PER_GOOD = CFG.SUPER_BONUS_PER_GOOD; GROW_SHARE = CFG.GROW_SHARE; GROW_LUX_FILL = CFG.GROW_LUX_FILL; PROD_R = CFG.PROD_R; PROD_REF = CFG.PROD_REF; LOCAL_OUT = CFG.LOCAL_OUT; MAX_SCIENTISTS_PER_LAB = CFG.MAX_SCIENTISTS_PER_LAB; VACANT_MAX = CFG.VACANT_MAX; VACANT_LIFE = CFG.VACANT_LIFE; SUBSIDY_LIFE = CFG.SUBSIDY_LIFE; SUBSIDY_MAX = CFG.SUBSIDY_MAX; OFFER_WINDOW = CFG.OFFER_WINDOW;
+  HAUL_OFF = HAUL_FIELD;
+  GROW.base = CFG.GROW_BASE; GROW.expand = CFG.GROW_EXPAND; GROW.down = CFG.GROW_DOWN; GROW.lux = CFG.GROW_LUX; GROW.roadChance = CFG.GROW_ROAD;
+  MAX_STAFF.manager = CFG.MAX_STAFF_MANAGER; MAX_STAFF.advisor = CFG.MAX_STAFF_ADVISOR; MAX_STAFF.scientist = CFG.MAX_STAFF_SCIENTIST;
+  GRID_COST[2] = CFG.GRID_2; GRID_COST[3] = CFG.GRID_3; GRID_COST[4] = CFG.GRID_4;
+});

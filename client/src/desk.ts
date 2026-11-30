@@ -1,4 +1,5 @@
 // The Desk: this month's decisions, the end-turn forecast, sealed orders and supply contracts.
+import { ask } from './dialog.js';
 import { dealsPanel } from './deals.js';
 import { goodsPick } from './goodspicker.js';
 import { PRODUCTS, PRODUCT_LIST, type ProductId } from '../../shared/data.js';
@@ -138,7 +139,7 @@ function contractRow(k: Contract): HTMLElement {
     const list = sell ? sellers(k.product) : receivers(k.product); let pickB = list[0]?.id ?? '';
     actions = [buildingSelect(list, pickB, id => { pickB = id; }), h('button', { class: 'primary mini', onclick: () => act({ type: 'answerContract', id: k.id, accept: true, building: pickB }) }, 'Accept'), h('button', { class: 'mini', onclick: () => act({ type: 'answerContract', id: k.id, accept: false }) }, 'Reject')];
   } else if (k.status === 'offer') actions = [h('span', { class: 'muted small' }, 'waiting for an answer'), h('button', { class: 'mini', onclick: () => act({ type: 'cancelContract', id: k.id }) }, 'Withdraw')];
-  else if (k.status === 'active') actions = [h('button', { class: 'mini', title: 'Breaking a contract costs 3 months of penalties for the full quantity', onclick: () => { if (confirm('Break this contract? It costs ' + money(k.penalty * k.qty * Math.min(3, k.months)) + '.')) act({ type: 'cancelContract', id: k.id }); } }, 'Break')];
+  else if (k.status === 'active') actions = [h('button', { class: 'mini', title: 'Breaking a contract costs 3 months of penalties for the full quantity', onclick: () => { ask({ title: 'Break this contract?', text: 'It costs ' + money(k.penalty * k.qty * Math.min(3, k.months)) + ' in penalties.', ok: 'Break it', cancel: 'Keep it', danger: true }).then(ok => { if (ok) act({ type: 'cancelContract', id: k.id }); }); } }, 'Break')];
   const ended = k.status === 'done' || k.status === 'broken';
   const canRenew = ended && other !== 'npc' && !!companyOf(other) && !v.companies.find(c => c.id === other)?.bankrupt;
   if (canRenew) actions.push(h('button', { class: 'primary mini', title: 'Open a new contract with the same terms and the same company', onclick: () => openEditor(termsOf(k)) }, '↻ Renew'));
@@ -197,7 +198,7 @@ function draftOverlay(): HTMLElement {
   const send = async () => { const r = await act({ type: 'proposeContract', to: form.to, role: form.role, product: form.product, qty: form.qty, price: form.price, months: form.months, penalty: form.penalty, building: form.building }); if (r) { if (form.draftId) deleteDraft(form.draftId); drafting = false; toast('Offer sent', 'ok'); S.render(); } };
   const close = () => { drafting = false; S.render(); };
   const save = () => { saveDraft(); drafting = false; toast('Draft saved', 'ok'); S.render(); };
-  const discard = () => { if (form.draftId && confirm('Delete this draft?')) deleteDraft(form.draftId); close(); };
+  const discard = async () => { if (form.draftId && await ask({ title: 'Delete this draft?', ok: 'Delete', danger: true })) deleteDraft(form.draftId); close(); };
   const doc = contractDoc({ title: 'Supply agreement', no: 'DRAFT', turn: v.turn,
     me: { name: v.me.name, seed: me, signed: false, role: roleSel(true), roleText: sell ? 'the Seller' : 'the Buyer' },
     other: { name: toC?.name ?? '?', seed: form.to, signed: false, role: roleSel(false), roleText: sell ? 'the Buyer' : 'the Seller', nameField: sel(others.map(c => [c.id, c.name + (c.isAI ? ' (AI)' : '')]), form.to, x => { form.to = x; }) },

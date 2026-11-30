@@ -10,6 +10,7 @@ import { PRODUCTS, BUILDINGS, type ProductId } from './data.js';
 import type { GameState, Building, Action, Carrier, TruckShop } from './types.js';
 import { haulPath, haulCost, railLink, cityTile, cityWage, fmtMoney, overdraftLimit, rnd, HAUL_K, RAIL_SHIP_MUL } from './engine.js';
 import { nearestCity } from './world.js';
+import { CFG, onConfig } from './config.js';
 
 type Res = { ok: true; info?: string } | { error: string };
 const err = (e: string): Res => ({ error: e });
@@ -20,13 +21,13 @@ export const CARRIERS: { key: Carrier; name: string; desc: string }[] = [
   { key: 'rail', name: 'Rail freight', desc: `Cheap per unit plus terminal fees, minimum load ${50} units a month (you pay for at least that). Both ends must be on the same rail network. Ships far more between cities.` },
   { key: 'sea', name: 'Sea freight', desc: `Port to port: the cheapest for long hauls, with port fees and a minimum load of ${100} units. Perishables lose more on the way.` },
 ];
-export const TRUCK_CAP = 600_000, REEFER_CAP = 450_000, MAX_TRUCKS = 40, TRUCK_RESALE = 0.5; // capacity: units × route points a month (a median route between cities is ~550 points)
-export const TRUCK_RATE = 0.3, DEPOT_REACH = 30;
+export let TRUCK_CAP = CFG.TRUCK_CAP, REEFER_CAP = CFG.REEFER_CAP, MAX_TRUCKS = CFG.MAX_TRUCKS, TRUCK_RESALE = CFG.TRUCK_RESALE; // capacity: units × route points a month (a median route between cities is ~550 points)
+export let TRUCK_RATE = CFG.TRUCK_RATE, DEPOT_REACH = CFG.DEPOT_REACH;
 /** Depot trucks are the Trucks product. They come from your own factories (export cells: free), from shops on the map that stock them
  *  (their shelf price, paid to the shop's owner) or from the second-hand market (cheaper, lower quality). A truck's quality (0-100) sets how
  *  much it carries: TRUCK_Q_MIN of the full capacity at quality 0. Refrigerated trucks need a REEFER_KIT on top. Sold trucks fetch TRUCK_RESALE
  *  of their value (which falls with quality). */
-export const REEFER_KIT = 20_000, TRUCK_Q_MIN = 0.5, USED_OFFERS = 6, USED_LIFE = 3;
+export let REEFER_KIT = CFG.REEFER_KIT, TRUCK_Q_MIN = CFG.TRUCK_Q_MIN, USED_OFFERS = CFG.USED_OFFERS, USED_LIFE = CFG.USED_LIFE;
 export const truckValue = (market: Record<string, { idx: number }>) => Math.round(PRODUCTS.trucks.basePrice * (market.trucks?.idx ?? 1));
 export const qualityK = (q: number) => TRUCK_Q_MIN + (1 - TRUCK_Q_MIN) * Math.max(0, Math.min(100, q)) / 100;
 /** Trucks finished in your own factories' export cells, ready to go into service (and their average quality). */
@@ -46,10 +47,10 @@ export function refreshUsedTrucks(s: GameState) {
   while (list.length < USED_OFFERS) { const q = Math.round(15 + rnd(s) * 55); list.push({ id: s.nextId++, q, since: s.turn, price: Math.round(v * (0.2 + 0.55 * q / 100) * (0.9 + rnd(s) * 0.2) / 100) * 100 }); }
   s.usedTrucks = list.sort((a, b) => b.q - a.q);
 }
-export const RAIL_RATE = 0.45, RAIL_TERMINAL = 60, RAIL_MIN = 50, SEA_TILE = 2, SEA_TERMINAL = 120, SEA_MIN = 100;
+export let RAIL_RATE = CFG.RAIL_RATE, RAIL_TERMINAL = CFG.RAIL_TERMINAL, RAIL_MIN = CFG.RAIL_MIN, SEA_TILE = CFG.SEA_TILE, SEA_TERMINAL = CFG.SEA_TERMINAL, SEA_MIN = CFG.SEA_MIN;
 /** Share of a perishable good's monthly spoilage lost on the way, per carrier (refrigerated trucks lose nothing). */
 export const TRANSIT_SPOIL: Record<Carrier, number> = { haulier: 0.5, truck: 0.5, rail: 0.5, sea: 1.5 };
-export const perishable = (p: ProductId) => PRODUCTS[p].spoil >= 0.03;
+export const perishable = (p: ProductId) => PRODUCTS[p].spoil >= CFG.PERISHABLE_AT;
 
 export const carrierOf = (b: Building, p: ProductId): Carrier => b.carriers?.[p] ?? 'haulier';
 const tilesApart = (s: GameState, a: number, b: number) => { const w = s.world!.w; return Math.hypot(a % w - b % w, ((a / w) | 0) - ((b / w) | 0)); };
@@ -160,3 +161,9 @@ export function logisticsAction(s: GameState, cid: string, a: Action): Res {
   }
   return err('Bad action');
 }
+
+// ---- the economy's tunable values follow the config (shared/config.ts): these constants are copied from it now and after every change
+onConfig(() => {
+  TRANSIT_SPOIL.haulier = TRANSIT_SPOIL.truck = TRANSIT_SPOIL.rail = CFG.TRANSIT_SPOIL_LAND; TRANSIT_SPOIL.sea = CFG.TRANSIT_SPOIL_SEA;
+  TRUCK_CAP = CFG.TRUCK_CAP; REEFER_CAP = CFG.REEFER_CAP; MAX_TRUCKS = CFG.MAX_TRUCKS; TRUCK_RESALE = CFG.TRUCK_RESALE; TRUCK_RATE = CFG.TRUCK_RATE; DEPOT_REACH = CFG.DEPOT_REACH; REEFER_KIT = CFG.REEFER_KIT; TRUCK_Q_MIN = CFG.TRUCK_Q_MIN; USED_OFFERS = CFG.USED_OFFERS; USED_LIFE = CFG.USED_LIFE; RAIL_RATE = CFG.RAIL_RATE; RAIL_TERMINAL = CFG.RAIL_TERMINAL; RAIL_MIN = CFG.RAIL_MIN; SEA_TILE = CFG.SEA_TILE; SEA_TERMINAL = CFG.SEA_TERMINAL; SEA_MIN = CFG.SEA_MIN;
+});

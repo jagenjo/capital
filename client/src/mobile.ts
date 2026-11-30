@@ -1,9 +1,10 @@
 // Capital for phones (portrait): the essential screens only — Desk, My buildings, Market, Personnel and Competitors —
 // with a compact top bar, a bottom tab bar and one column. It shares the login (tokens) with the full version.
-import { COMPANY_COLORS } from '../../shared/data.js';
+import { COMPANY_COLORS, PORTRAIT_COUNT } from '../../shared/data.js';
 import { h, money, toast } from './util.js';
 import { icon } from './icons.js';
 import { logoEl } from './logo.js';
+import { loadEconomy, syncEconomy } from './economy.js';
 import { api } from './api.js';
 import { S } from './state.js';
 import { makeWorldImage, findResources } from './worldmap.js';
@@ -30,7 +31,7 @@ async function lobby() {
   const gpw = h('input', { type: 'password', placeholder: 'Game password (if any)' }) as HTMLInputElement;
   const join = async (g: any) => {
     if (!name.value.trim() || pw.value.length < 3) return toast('Enter your name and a password (3+ characters).', 'err');
-    try { const r = await api.join(g.id, { name: name.value, password: pw.value, gamePassword: gpw.value, companyName: '', portrait: Math.floor(Math.random() * 72), color: COMPANY_COLORS[Math.floor(Math.random() * COMPANY_COLORS.length)] });
+    try { const r = await api.join(g.id, { name: name.value, password: pw.value, gamePassword: gpw.value, companyName: '', portrait: Math.floor(Math.random() * PORTRAIT_COUNT), color: COMPANY_COLORS[Math.floor(Math.random() * COMPANY_COLORS.length)] });
       tokens[g.id] = r.token; saveTokens(); localStorage.setItem('capital.name', name.value); enter(g.id); } catch (e: any) { toast(e.message, 'err'); }
   };
   app.replaceChildren(h('div', { class: 'm-lobby' },
@@ -53,7 +54,7 @@ async function refresh(first: boolean) {
   if (!S.world || S.world.id !== v.worldId || S.world.rev !== v.worldRev) { const w = await api.world(S.gameId, S.token); S.world = { ...w, img: makeWorldImage(w.w, w.h, w.tiles, w.rails), res: findResources(w.tiles) }; }
   const changed = lastTurn >= 0 && v.turn !== lastTurn;
   const typing = !first && !changed && (S.hold || document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName));
-  S.view = v; lastTurn = v.turn;
+  await syncEconomy(v); S.view = v; lastTurn = v.turn;
   if (first) { S.city = v.cities.reduce((b, c) => c.pop > v.cities[b].pop ? c.id : b, 0); }
   if (changed) { toast('A new month begins: ' + v.date, 'ok'); showTurnSummary(v); }
   if (!typing) render();
@@ -108,4 +109,4 @@ function render() {
 }
 S.render = render;
 if (!localStorage.getItem('capital.bview')) localStorage.setItem('capital.bview', 'cards'); // cards read better than a wide table on a phone
-lobby();
+loadEconomy().then(() => lobby());

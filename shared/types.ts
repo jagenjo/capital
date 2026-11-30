@@ -9,6 +9,7 @@ export interface Settings {
   aiCompanies: number;
   aiSkill: number;          // 0.5 (easy) .. 1.5 (hard)
   cityCount: number;
+  citySize?: number;        // how big the cities start, as a multiplier of the usual population (0.4 tiny … 3 huge; 1 = normal)
   maxPlayers: number;
   turnIntervalHours: number; // server plays a turn automatically this often
   advanceWhenReady: boolean; // play the turn as soon as all human players are ready
@@ -20,7 +21,8 @@ export interface Settings {
 /** One cell of a factory layout. line: manufactures `product`; import: buys `product` from `source`. */
 /** Where an export cell's goods go: shares (percent, summing to 100) for the market (world-market sales), other companies (its list price) and your own facilities. */
 export interface ExportAlloc { market: number; others: number; own: number }
-export interface LayoutCell { split?: Record<string, number>; // a line: percent of its output for each cell it feeds (key: cell index); unset = shared freely
+export interface LayoutCell { idleUntil?: number; // a line being retooled makes nothing until this turn
+  split?: Record<string, number>; // a line: percent of its output for each cell it feeds (key: cell index); unset = shared freely
   alloc?: ExportAlloc; drawn?: ExportAlloc; // an export cell: how its goods are shared out (unset = no limits), and what each channel took this month
   m: ModuleType | null; product?: ProductId; source?: string; workers?: number; stock?: Stock; listPrice?: number | null; auto?: boolean; world?: boolean;
   rate?: number; effort?: number; // production line: output limit % (0-100) and quality effort % (50-150: more quality costs more ingredients and slows the line)
@@ -80,6 +82,7 @@ export interface Building {
   exp?: Partial<Record<ProductId, number>>; // months this facility has been making each good (experience gives an output bonus)
   localQ?: number; localBrand?: number; // a local business: the quality (0-100) and brand (0-100) of its products; they stay with the building when it is bought
   off?: boolean; // an oil rig: an oil well built in the sea (dearer to build and to run)
+  growUntil?: number; // a farm that has just switched crops harvests nothing until this turn
   strikeUntil?: number; // workers on strike: the building does nothing until this turn (inclusive)
   id: string; owner: string; type: BuildingType; city: number; idx: number; name: string;
   product: ProductId | null;
@@ -171,6 +174,7 @@ export interface Company {
   research?: Partial<Record<ProductId, number>>; // R&D points spent unlocking hi-tech products
   agenda?: Card[]; // this month's decision cards (answered before the turn ends, or the default option applies)
   friend?: Record<string, number>; // AI only: friendliness towards each other company, -100 (hostile) to 100 (allied)
+  starter?: ProductId; // the chain a human company started with (see STARTER_CHAINS)
   logo?: Logo; // designed at the company HQ
   renamedTurn?: number; // last time the company changed its name (at the HQ)
   lobbied?: Record<number, number>; // city id -> turn of the last lobbying at that town hall
@@ -343,6 +347,7 @@ export interface View {
   cities: City[];
   worldId: string;
   worldRev: number;
+  configRev?: number; // the revision of the economy config the server is using: a client loads it again when this changes
   localId?: string; // id of the pseudo-company that owns the independent local businesses
   truckMarket?: { shops: TruckShop[]; used: UsedTruck[] }; // where trucks for depots can be bought
   deposits: { id: number; kind: string; tiles: number[] }[]; // the hidden deposits your prospecting has found (only you see them)

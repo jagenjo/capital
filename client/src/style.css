@@ -255,3 +255,43 @@ button.gpick .gcaret { margin-left: auto; padding-left: 8px; color: #666; }
 
 /* simple modal */
 .modal { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; }
+
+/* admin: economy settings */
+.ecfg { display: flex; gap: 14px; align-items: flex-start; }
+.cfg-side { flex: none; width: 210px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 8px; }
+.cfg-cat { display: flex; justify-content: space-between; align-items: center; text-align: left; padding: 6px 8px; }
+.cfg-cat.on { background: #cfe0f7; font-weight: bold; }
+.cfg-dot { font-style: normal; font-size: 10px; background: #8b856c; color: #fff; border-radius: 8px; padding: 0 6px; } .cfg-dot.unsaved { background: #c0392b; }
+.cfg-main { flex: 1; min-width: 0; }
+.cfg-group h3, .cfg-table h3 { margin: 10px 0 4px; border-bottom: 1px solid #b9b39a; padding-bottom: 2px; }
+.cfg-row { display: grid; grid-template-columns: 1fr 210px 110px; gap: 10px; align-items: center; padding: 5px 6px; border-left: 4px solid transparent; border-bottom: 1px solid #e6e1cc; }
+.cfg-row.mod { border-left-color: #d9a400; background: #fbf6e2; } .cfg-row.dirty { border-left-color: #c0392b; background: #fdecea; }
+.cfg-name b { margin-right: 8px; } .cfg-key { font: 10px monospace; color: #8b856c; } .cfg-desc { color: #6b6a5e; font-size: 12px; }
+.cfg-in { display: flex; gap: 6px; align-items: center; }
+.cfg-table table { border-collapse: collapse; margin: 6px 0; } .cfg-table th { text-align: right; font-size: 11px; color: #666; padding: 2px 6px; position: sticky; top: 0; background: #efece0; }
+.cfg-table td { padding: 1px 3px; border-bottom: 1px solid #ece8d6; } .cfg-table td input { width: 84px; text-align: right; }
+.cfg-table td.mod input { background: #fbf0c4; } .cfg-table td.dirty input { background: #f7c9c4; }
+.cfg-rowname { white-space: nowrap; padding-right: 10px; } .cfg-na { background: #f1eee0; }
+
+/* questions inside the game (client/src/dialog.ts) */
+.dlgmodal { z-index: 95; }
+.dlg { width: min(460px, calc(100vw - 24px)); gap: 10px; padding: 0 0 10px; box-shadow: 0 10px 34px rgba(0,0,0,.5); }
+.dlg > *:not(.deptname) { margin: 0 14px; }
+.dlg .deptname { font-size: 15px; padding: 6px 10px; }
+.dlgrows { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; background: var(--paper2); border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); padding: 8px 10px; }
+.dlgwarn { color: #8a1d12; background: #fdecea; border: 1px solid #c0392b; padding: 5px 8px; font-weight: bold; }
+.dlgbtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.dlgbtns button { min-width: 84px; padding: 4px 14px; }
+button.danger:not(.mini) { color: #8a1d12; }
+
+/* source picker: a table of suppliers */
+button.srcpick { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.srcpick.nosrc { color: #8a1d12; font-weight: bold; }
+.srcpanel { position: fixed; z-index: 90; background: var(--paper); border: 2px solid; border-color: var(--hi) var(--lo) var(--lo) var(--hi); box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+.srcscroll { overflow: auto; }
+.srcpanel table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.srcpanel th { position: sticky; top: 0; background: var(--paper2); text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--lo); white-space: nowrap; }
+.srcpanel td { padding: 3px 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.srcpanel .r { text-align: right; } .srcpanel .b { font-weight: bold; }
+.srcpanel .srcgroup td { background: #d8d2bd; font-weight: bold; padding: 3px 8px; }
+.srcpanel .srcrow { cursor: pointer; } .srcpanel .srcrow:hover { background: #cfe0f5; } .srcpanel .srcrow.cur { background: #e6dca0; }

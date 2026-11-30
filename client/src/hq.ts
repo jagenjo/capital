@@ -1,4 +1,5 @@
 // The company HQ panel: the company (name, what the HQ gives), the logo designer, and lobbying the town halls.
+import { ask } from './dialog.js';
 import type { Building, City, Logo, LobbyGoal } from '../../shared/types.js';
 import { LOBBY_GOALS, LOBBY_MIN, LOBBY_MAX_SHIFT, LOBBY_SCANDAL, RENAME_COST, RENAME_EVERY, RENAME_BRAND, HQ_IMAGE, defaultLogo, lobbyShift, hqOf, initials } from '../../shared/hq.js';
 import { h, money, toast } from './util.js';
@@ -17,7 +18,7 @@ export function hqCompanyTab(b: Building): HTMLElement {
     h('div', { class: 'panel col', style: 'gap:6px' }, h('div', { class: 'chartlabel' }, 'Rename the company'),
       h('div', { class: 'row', style: 'gap:6px' }, name, h('button', { class: 'primary', disabled: !!wait || !!b.building, onclick: async () => {
         const n = name.value.trim(); if (n === c.name) return toast('That is already your name', 'err');
-        if (!confirm(`Rename ${c.name} to "${n}" for ${money(RENAME_COST)}? Your brands lose ${Math.round((1 - RENAME_BRAND) * 100)}% while customers learn the new name.`)) return;
+        if (!await ask({ title: `Rename ${c.name}?`, text: `The company will trade as "${n}".`, rows: [['Rebranding campaign', money(RENAME_COST)], ['Brands lose', Math.round((1 - RENAME_BRAND) * 100) + '% while customers learn the new name']], ok: 'Rename' })) return;
         if (await act({ type: 'renameCompany', name: n })) toast('The company now trades as ' + n, 'ok'); } }, 'Rename · ' + money(RENAME_COST))),
       h('div', { class: 'note' }, wait ? `You renamed the company recently: you can change the name again in ${wait} month${wait === 1 ? '' : 's'}.` : `A rebranding campaign costs ${money(RENAME_COST)} and every brand loses ${Math.round((1 - RENAME_BRAND) * 100)}% (customers have to learn the new name). Once every ${RENAME_EVERY} months. Everybody reads about it in the newspaper.`)),
     h('div', { class: 'panel col', style: 'gap:4px' }, h('div', { class: 'chartlabel' }, 'What the HQ does'),

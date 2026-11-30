@@ -1,4 +1,5 @@
 // Local businesses: independent farms and workshops that belong to nobody. They make a little, sell to anyone, and can be bought.
+import { ask } from './dialog.js';
 import { PRODUCTS } from '../../shared/data.js';
 import type { View } from '../../shared/types.js';
 import { h, money, money2, num, toast } from './util.js';
@@ -10,7 +11,7 @@ const bar = (v: number, color: string) => h('span', { style: 'display:inline-blo
 export function localPanel(o: Other): HTMLElement {
   const v = S.view!; const L = o.local!; const p = o.product ? PRODUCTS[o.product] : null; const city = v.cities[o.city]; const ref = p ? p.basePrice * v.market[p.id].idx : 0;
   const kind = o.type === 'farm' ? 'farm' : 'workshop';
-  const buy = async () => { if (!confirm('Buy ' + o.name + ' for ' + money(L.ask) + '?')) return; const r = await act({ type: 'buyLocal', id: o.id }); if (r) { toast('You bought ' + o.name, 'ok'); S.buildingId = r; S.render(); } };
+  const buy = async () => { if (!await ask({ title: 'Buy ' + o.name + '?', text: 'The asking price is ' + money(L.ask) + '.', ok: 'Buy' })) return; const r = await act({ type: 'buyLocal', id: o.id }); if (r) { toast('You bought ' + o.name, 'ok'); S.buildingId = r; S.render(); } };
   return h('div', { class: 'cfg scroll col', style: 'gap:8px' },
     h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap;align-items:flex-start' }, p ? prodImg(p.id, 96, 68, 'border:2px inset #8a8470;flex:none') : null,
       h('div', { class: 'col', style: 'gap:2px' }, h('b', { style: 'font-size:15px' }, o.name), h('span', { class: 'muted small' }, 'Independent local ' + kind + ' · ' + city.name), h('span', null, p ? 'Makes ' : '', h('b', null, p?.name ?? ''), ' in small quantities'))),

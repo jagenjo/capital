@@ -1,4 +1,5 @@
 // Personnel: hire managers (one facility each, max 2) and an advisor (insights).
+import { ask } from './dialog.js';
 import { personImg } from './prodimg.js';
 import { MAX_STAFF, MAX_SCIENTISTS_PER_LAB, PERSON_NAME, ADVISOR_SPECS, OFFER_WINDOW } from '../../shared/engine.js';
 import { BUILDINGS, ASPECTS, type Aspect } from '../../shared/data.js';
@@ -24,7 +25,7 @@ function card(p: Cand, hired: boolean, rival = false): HTMLElement {
     personImg(p.portrait, 60),
     h('div', { class: 'grow' }, h('b', null, p.name), h('span', { class: 'muted' }, ` · ${p.age} · ${PERSON_NAME[p.kind][0].toUpperCase() + PERSON_NAME[p.kind].slice(1)}: ${specName(p)}`), stats,
       assign, hired ? ideasOf(p.id) : null, h('div', { class: 'note' }, (hired ? 'Salary ' : 'Asking ') + money(p.salary) + ' / month' + (!hired && !rival ? ` · ${p.bidders ?? 0} offer${p.bidders === 1 ? '' : 's'} · ${p.term ?? 12}-month contract` : '')), hired || rival ? contractLine(p) : null),
-    hired ? h('div', { class: 'col', style: 'gap:4px;align-items:flex-end' }, h('button', { onclick: () => { if (confirm(`Fire ${p.name}? One month of salary is paid as severance.`)) act({ type: 'fire', id: p.id }); } }, 'Fire'), left(p) <= OFFER_WINDOW ? bidBox(p, 'Renew') : null)
+    hired ? h('div', { class: 'col', style: 'gap:4px;align-items:flex-end' }, h('button', { onclick: () => { ask({ title: `Fire ${p.name}?`, text: 'One month of salary is paid as severance.', ok: 'Fire', danger: true }).then(ok => { if (ok) act({ type: 'fire', id: p.id }); }); } }, 'Fire'), left(p) <= OFFER_WINDOW ? bidBox(p, 'Renew') : null)
       : rival ? (left(p) <= OFFER_WINDOW ? bidBox(p, 'Offer') : null) : bidBox(p));
 }
 

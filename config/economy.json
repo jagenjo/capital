@@ -1,0 +1,876 @@
+{
+ "_about": "Capital: the tunable values of the economy. Edit here or on the admin page (Economy). \"params\" are single values, \"tables\" have a row per product, building, terrain... Anything missing uses its default. Changes apply to every running game.",
+ "params": {
+  "PRICE_LABOUR_MULT": 1.7,
+  "IMPORT_MARKUP": 1.35,
+  "RETAIL_MARKUP": 1.42,
+  "NPC_SHARE_MARKUP": 1.12,
+  "IMPORT_QUALITY": 35,
+  "WORLD_DISCOUNT": 0.8,
+  "WORLD_DROP": 0.4,
+  "WORLD_VOL": 15,
+  "MARKET_REVERT": 0.12,
+  "MARKET_NOISE": 0.03,
+  "MARKET_MIN": 0.6,
+  "MARKET_MAX": 1.8,
+  "DEMAND_PRICE_EXP": 2.2,
+  "DEMAND_QUALITY_EXP": 1.3,
+  "DEMAND_BRAND_DIV": 60,
+  "WEALTH_EXP_BASIC": 0.5,
+  "WEALTH_EXP_LUX": 1.5,
+  "NPC_ATTRACT": 1.15,
+  "LUXURY_PRICE": 500,
+  "START_SLOTS": 2,
+  "STORE_SLOTS": 4,
+  "SUPER_SLOTS": 6,
+  "SHELF_UPGRADE_COST": 75000,
+  "MAX_STORE_SIZE": 5,
+  "SLOT_DEMAND_BASE": 60,
+  "SLOT_OVERSHOOT": 1.3,
+  "SUPER_MIN_GOODS": 4,
+  "SUPER_BONUS_PER_GOOD": 0.2,
+  "DECOR_COST": 2500,
+  "DECOR_FADE": 0.04,
+  "DECOR_BRAND": 2.4,
+  "DECOR_ATTRACT": 0.3,
+  "MALL_UNITS": 8,
+  "MALL_MIN_BRAND": 8,
+  "MALL_FITOUT": 40000,
+  "MALL_TRAFFIC": 1.35,
+  "MALL_BRAND_BOOST": 2,
+  "MALL_LEASE": 12,
+  "MALL_PER_CITY": 2,
+  "BASE_WAGE": 2400,
+  "WAGE_UTIL_FREE": 0.5,
+  "WAGE_UTIL_SLOPE": 0.8,
+  "LABOR_R": 8,
+  "LABOR_SHARE": 0.004,
+  "LABOUR_WAGE_MIN": 0.6,
+  "LABOUR_WAGE_MAX": 1.5,
+  "LABOUR_IMAGE_BASE": 0.6,
+  "HQ_IMAGE": 10,
+  "MORALE_BASE": 0.55,
+  "MORALE_SLOPE": 0.45,
+  "MORALE_MAX": 1.08,
+  "OVERSTAFF_CAP": 2,
+  "OVERSTAFF_BONUS": 0.5,
+  "SUPPLY_HAND": 0.4,
+  "EFFORT_MIN": 50,
+  "EFFORT_MAX": 150,
+  "EXP_RATE": 0.005,
+  "EXP_MAX": 0.2,
+  "MAX_LINES": 8,
+  "MAX_AUTO": 5,
+  "EXPAND_BONUS": 0.2,
+  "GRID_2": 0.6,
+  "GRID_3": 0.8,
+  "GRID_4": 1,
+  "REPLANT_COST": 1,
+  "RETOOL_FEE": 0.15,
+  "RETOOL_MACHINES": 10,
+  "RETOOL_MACHINES_HITECH": 15,
+  "RETOOL_MONTHS": 1,
+  "SUPPLY_FUEL": 0.05,
+  "SUPPLY_FERTILIZER": 0.03,
+  "MANURE_PER_HEAD": 1.5,
+  "RIG_MAINT": 3,
+  "RIG_WAGES": 1.5,
+  "LOCAL_OUT": 0.16,
+  "LOT_PER_PERSON": 12,
+  "LOT_MIN": 4000,
+  "CORP_TAX": 0.25,
+  "BUILD_TAX": 0.04,
+  "BUILD_UNIT": 1200,
+  "OWN_BUILD_FACTOR": 0.35,
+  "HAUL_RAIL": 1,
+  "HAUL_ROAD": 5,
+  "HAUL_FIELD": 10,
+  "HAUL_FOREST": 20,
+  "HAUL_MOUNTAIN": 100,
+  "HAUL_SEA": 5,
+  "HAUL_SWITCH": 500,
+  "HAUL_K": 0.0001,
+  "RAIL_REACH": 3,
+  "RAIL_COST_MUL": 0.5,
+  "RAIL_SHIP_MUL": 2.5,
+  "SHIP_BASE": 1.2,
+  "RAIL_RATE": 0.45,
+  "RAIL_TERMINAL": 60,
+  "RAIL_MIN": 50,
+  "SEA_TILE": 2,
+  "SEA_TERMINAL": 120,
+  "TRANSIT_SPOIL_LAND": 0.5,
+  "TRANSIT_SPOIL_SEA": 1.5,
+  "PERISHABLE_AT": 0.03,
+  "SEA_MIN": 100,
+  "TRUCK_CAP": 600000,
+  "REEFER_CAP": 450000,
+  "MAX_TRUCKS": 40,
+  "TRUCK_RESALE": 0.5,
+  "TRUCK_RATE": 0.3,
+  "DEPOT_REACH": 30,
+  "REEFER_KIT": 20000,
+  "TRUCK_Q_MIN": 0.5,
+  "USED_OFFERS": 6,
+  "USED_LIFE": 3,
+  "AREA_R": 2,
+  "HALL_BONUS": 0.3,
+  "GROW_BASE": 0.0015,
+  "GROW_EXPAND": 0.3,
+  "GROW_DOWN": 0.5,
+  "GROW_LUX": 0.6,
+  "GROW_ROAD": 0.08,
+  "GROW_SHARE": 0.15,
+  "GROW_LUX_FILL": 0.3,
+  "PROD_R": 6,
+  "PROD_REF": 400000,
+  "ROAD_POLLUTION": 0.06,
+  "POLLUTION_R": 30,
+  "POLLUTION_FERT_LOSS": 0.7,
+  "OVERDRAFT_BASE": 150000,
+  "OVERDRAFT_NW": 0.2,
+  "MAX_LOANS": 8,
+  "TOTAL_SHARES": 1000000,
+  "SHARE_SPREAD": 0.01,
+  "SHARE_IMPACT": 0.25,
+  "MIN_OWN": 0.51,
+  "CONTROL": 0.5,
+  "UNLOCK_RATE": 3,
+  "PROSPECT_COST": 50000,
+  "PROSPECT_NEED": 14,
+  "ASPECT_PRODUCTIVITY": 0.3,
+  "ASPECT_TRANSPORT": 0.4,
+  "ASPECT_EFFICIENCY": 0.2,
+  "ASPECT_MAINT": 0.15,
+  "ASPECT_DURABILITY": 0.6,
+  "MAX_STAFF_MANAGER": 2,
+  "MAX_STAFF_ADVISOR": 1,
+  "MAX_STAFF_SCIENTIST": 4,
+  "MAX_SCIENTISTS_PER_LAB": 3,
+  "OFFER_WINDOW": 3,
+  "TECH_POINT_VALUE": 9000,
+  "RESEARCH_POINT_VALUE": 2500,
+  "DEPOSIT_TILE_VALUE": 30000,
+  "FACILITY_VALUE": 0.9,
+  "TERM": 12,
+  "CAMPAIGN": 3,
+  "MIN_DONATION": 5000,
+  "RENAME_COST": 150000,
+  "RENAME_EVERY": 12,
+  "RENAME_BRAND": 0.85,
+  "LOBBY_MIN": 20000,
+  "LOBBY_FULL": 500000,
+  "LOBBY_MAX_SHIFT": 0.4,
+  "LOBBY_HOME": 1.5,
+  "LOBBY_SCANDAL": 0.08,
+  "ARTICLE_FEE": 5000,
+  "ARTICLE_MAX": 400,
+  "MEDIA_CANCEL_MONTHS": 2,
+  "MEDIA_DISC_6": 0.05,
+  "MEDIA_DISC_12": 0.12,
+  "FRIEND_DECAY": 0.04,
+  "FRIEND_RIVAL": 0.4,
+  "CONTRACT_HISTORY": 24,
+  "DEAL_HISTORY": 12,
+  "OFFER_LIFE": 4,
+  "VACANT_MAX": 10,
+  "VACANT_LIFE": 8,
+  "SUBSIDY_LIFE": 10,
+  "SUBSIDY_MAX": 5,
+  "HARBOUR_SLOTS": 4,
+  "HARBOUR_LIFE": 12
+ },
+ "tables": {
+  "products": {
+   "grain": {
+    "cap": 300,
+    "workers": 6,
+    "spoil": 0.03,
+    "rawPrice": 110,
+    "grow": 3
+   },
+   "corn": {
+    "cap": 320,
+    "workers": 6,
+    "spoil": 0.03,
+    "rawPrice": 95,
+    "grow": 4
+   },
+   "vegetables": {
+    "cap": 300,
+    "workers": 7,
+    "spoil": 0.12,
+    "rawPrice": 85,
+    "grow": 2
+   },
+   "cotton": {
+    "cap": 250,
+    "workers": 6,
+    "spoil": 0.01,
+    "rawPrice": 150,
+    "grow": 5
+   },
+   "livestock": {
+    "cap": 100,
+    "workers": 6,
+    "spoil": 0.04,
+    "rawPrice": 400,
+    "grow": 6
+   },
+   "timber": {
+    "cap": 400,
+    "workers": 6,
+    "spoil": 0,
+    "rawPrice": 90
+   },
+   "ore": {
+    "cap": 600,
+    "workers": 8,
+    "spoil": 0,
+    "rawPrice": 70
+   },
+   "copper": {
+    "cap": 400,
+    "workers": 8,
+    "spoil": 0,
+    "rawPrice": 140
+   },
+   "stone": {
+    "cap": 500,
+    "workers": 8,
+    "spoil": 0,
+    "rawPrice": 55
+   },
+   "rare": {
+    "cap": 250,
+    "workers": 10,
+    "spoil": 0,
+    "rawPrice": 260
+   },
+   "manure": {
+    "cap": 150,
+    "workers": 0,
+    "spoil": 0.06,
+    "rawPrice": 22
+   },
+   "phosphate": {
+    "cap": 400,
+    "workers": 8,
+    "spoil": 0,
+    "rawPrice": 70
+   },
+   "oil": {
+    "cap": 800,
+    "workers": 8,
+    "spoil": 0,
+    "rawPrice": 60
+   },
+   "fertilizer": {
+    "cap": 250,
+    "workers": 8,
+    "spoil": 0.01
+   },
+   "steel": {
+    "cap": 200,
+    "workers": 12,
+    "spoil": 0
+   },
+   "components": {
+    "cap": 200,
+    "workers": 10,
+    "spoil": 0
+   },
+   "cmaterials": {
+    "cap": 250,
+    "workers": 10,
+    "spoil": 0
+   },
+   "chemicals": {
+    "cap": 200,
+    "workers": 12,
+    "spoil": 0
+   },
+   "sugar": {
+    "cap": 250,
+    "workers": 8,
+    "spoil": 0,
+    "demandPerK": 1.2
+   },
+   "fabric": {
+    "cap": 250,
+    "workers": 10,
+    "spoil": 0
+   },
+   "plastics": {
+    "cap": 250,
+    "workers": 10,
+    "spoil": 0
+   },
+   "electronics": {
+    "cap": 150,
+    "workers": 12,
+    "spoil": 0
+   },
+   "bread": {
+    "cap": 300,
+    "workers": 8,
+    "spoil": 0.25,
+    "demandPerK": 5
+   },
+   "dairy": {
+    "cap": 200,
+    "workers": 8,
+    "spoil": 0.15,
+    "demandPerK": 2.6
+   },
+   "pastry": {
+    "cap": 200,
+    "workers": 10,
+    "spoil": 0.2,
+    "demandPerK": 1.8
+   },
+   "fruits": {
+    "cap": 280,
+    "workers": 7,
+    "spoil": 0.12,
+    "rawPrice": 110,
+    "grow": 6
+   },
+   "canned": {
+    "cap": 250,
+    "workers": 9,
+    "spoil": 0.01,
+    "demandPerK": 1.5
+   },
+   "beverages": {
+    "cap": 300,
+    "workers": 8,
+    "spoil": 0.05,
+    "demandPerK": 3.2
+   },
+   "alcohol": {
+    "cap": 160,
+    "workers": 10,
+    "spoil": 0.01,
+    "demandPerK": 1.4
+   },
+   "ultrafood": {
+    "cap": 180,
+    "workers": 12,
+    "spoil": 0.03,
+    "demandPerK": 1.6
+   },
+   "meat": {
+    "cap": 150,
+    "workers": 8,
+    "spoil": 0.2,
+    "demandPerK": 2.4
+   },
+   "furniture": {
+    "cap": 120,
+    "workers": 10,
+    "spoil": 0,
+    "demandPerK": 1.2
+   },
+   "fuel": {
+    "cap": 400,
+    "workers": 8,
+    "spoil": 0.01
+   },
+   "clothing": {
+    "cap": 300,
+    "workers": 12,
+    "spoil": 0,
+    "demandPerK": 2
+   },
+   "appliances": {
+    "cap": 100,
+    "workers": 12,
+    "spoil": 0,
+    "demandPerK": 1
+   },
+   "computers": {
+    "cap": 60,
+    "workers": 14,
+    "spoil": 0,
+    "demandPerK": 0.6,
+    "research": 90
+   },
+   "machinery": {
+    "cap": 60,
+    "workers": 16,
+    "spoil": 0,
+    "demandPerK": 0.25
+   },
+   "hygiene": {
+    "cap": 250,
+    "workers": 10,
+    "spoil": 0.02,
+    "demandPerK": 3
+   },
+   "cleaning": {
+    "cap": 250,
+    "workers": 10,
+    "spoil": 0.01,
+    "demandPerK": 2.2
+   },
+   "shoes": {
+    "cap": 150,
+    "workers": 12,
+    "spoil": 0,
+    "demandPerK": 1.6
+   },
+   "cars": {
+    "cap": 40,
+    "workers": 18,
+    "spoil": 0,
+    "demandPerK": 0.3,
+    "research": 140
+   },
+   "trucks": {
+    "cap": 8,
+    "workers": 20,
+    "spoil": 0,
+    "demandPerK": 0.12,
+    "research": 150
+   },
+   "phones": {
+    "cap": 120,
+    "workers": 14,
+    "spoil": 0,
+    "demandPerK": 0.9,
+    "research": 80
+   },
+   "tvs": {
+    "cap": 80,
+    "workers": 12,
+    "spoil": 0,
+    "demandPerK": 0.7,
+    "research": 70
+   },
+   "pharma": {
+    "cap": 100,
+    "workers": 16,
+    "spoil": 0.05,
+    "demandPerK": 0.5,
+    "research": 120
+   },
+   "robotics": {
+    "cap": 50,
+    "workers": 16,
+    "spoil": 0,
+    "research": 100
+   }
+  },
+  "taste": {
+   "sugar": {
+    "downtown": 1,
+    "suburb": 1
+   },
+   "bread": {
+    "downtown": 0.9,
+    "suburb": 1.08
+   },
+   "dairy": {
+    "downtown": 0.9,
+    "suburb": 1.08
+   },
+   "pastry": {
+    "downtown": 1.35,
+    "suburb": 0.85
+   },
+   "canned": {
+    "downtown": 0.95,
+    "suburb": 1.05
+   },
+   "beverages": {
+    "downtown": 1.1,
+    "suburb": 0.95
+   },
+   "alcohol": {
+    "downtown": 1.25,
+    "suburb": 0.88
+   },
+   "ultrafood": {
+    "downtown": 0.9,
+    "suburb": 1.1
+   },
+   "meat": {
+    "downtown": 0.85,
+    "suburb": 1.12
+   },
+   "furniture": {
+    "downtown": 0.65,
+    "suburb": 1.3
+   },
+   "clothing": {
+    "downtown": 1.4,
+    "suburb": 0.8
+   },
+   "appliances": {
+    "downtown": 0.7,
+    "suburb": 1.25
+   },
+   "computers": {
+    "downtown": 1.3,
+    "suburb": 0.85
+   },
+   "machinery": {
+    "downtown": 0.5,
+    "suburb": 1.25
+   },
+   "hygiene": {
+    "downtown": 1.1,
+    "suburb": 0.95
+   },
+   "cleaning": {
+    "downtown": 0.8,
+    "suburb": 1.15
+   },
+   "shoes": {
+    "downtown": 1.3,
+    "suburb": 0.85
+   },
+   "cars": {
+    "downtown": 0.55,
+    "suburb": 1.4
+   },
+   "trucks": {
+    "downtown": 1,
+    "suburb": 1
+   },
+   "phones": {
+    "downtown": 1.4,
+    "suburb": 0.8
+   },
+   "tvs": {
+    "downtown": 1,
+    "suburb": 1
+   },
+   "pharma": {
+    "downtown": 1.15,
+    "suburb": 0.9
+   }
+  },
+  "buildings": {
+   "farm": {
+    "cost": 150000,
+    "maintPct": 0.8,
+    "buildTurns": 1
+   },
+   "forest": {
+    "cost": 130000,
+    "maintPct": 0.8,
+    "buildTurns": 1
+   },
+   "mine": {
+    "cost": 250000,
+    "maintPct": 1,
+    "buildTurns": 2
+   },
+   "rare": {
+    "cost": 320000,
+    "maintPct": 1,
+    "buildTurns": 2
+   },
+   "quarry": {
+    "cost": 220000,
+    "maintPct": 1,
+    "buildTurns": 2
+   },
+   "copper": {
+    "cost": 250000,
+    "maintPct": 1,
+    "buildTurns": 2
+   },
+   "phosmine": {
+    "cost": 230000,
+    "maintPct": 1,
+    "buildTurns": 2
+   },
+   "oil": {
+    "cost": 300000,
+    "maintPct": 1,
+    "buildTurns": 2
+   },
+   "factory": {
+    "cost": 400000,
+    "maintPct": 1,
+    "buildTurns": 1
+   },
+   "supermarket": {
+    "cost": 600000,
+    "maintPct": 0.9,
+    "buildTurns": 1
+   },
+   "store": {
+    "cost": 250000,
+    "maintPct": 0.9,
+    "buildTurns": 1
+   },
+   "mall": {
+    "cost": 1500000,
+    "maintPct": 0.8,
+    "buildTurns": 3
+   },
+   "depot": {
+    "cost": 180000,
+    "maintPct": 1,
+    "buildTurns": 1
+   },
+   "hq": {
+    "cost": 900000,
+    "maintPct": 0.5,
+    "buildTurns": 2
+   },
+   "rd": {
+    "cost": 350000,
+    "maintPct": 0.7,
+    "buildTurns": 1
+   }
+  },
+  "terrain": {
+   "d": {
+    "price": 0
+   },
+   "a": {
+    "price": 0
+   },
+   "g": {
+    "price": 15000
+   },
+   "f": {
+    "price": 12000
+   },
+   "t": {
+    "price": 18000
+   },
+   "m": {
+    "price": 20000
+   },
+   "x": {
+    "price": 45000
+   },
+   "e": {
+    "price": 35000
+   },
+   "c": {
+    "price": 35000
+   },
+   "o": {
+    "price": 40000
+   },
+   "r": {
+    "price": 0
+   },
+   "u": {
+    "price": 120000
+   },
+   "l": {
+    "price": 220000
+   },
+   "s": {
+    "price": 60000
+   },
+   "w": {
+    "price": 45000
+   },
+   "p": {
+    "price": 0
+   },
+   "i": {
+    "price": 0
+   },
+   "h": {
+    "price": 0
+   },
+   "k": {
+    "price": 0
+   },
+   "v": {
+    "price": 30000
+   },
+   "y": {
+    "price": 0
+   },
+   "z": {
+    "price": 0
+   },
+   "j": {
+    "price": 0
+   }
+  },
+  "pollution": {
+   "fertilizer": {
+    "pollution": 0
+   },
+   "steel": {
+    "pollution": 1
+   },
+   "components": {
+    "pollution": 0.3
+   },
+   "cmaterials": {
+    "pollution": 0.5
+   },
+   "chemicals": {
+    "pollution": 0.8
+   },
+   "sugar": {
+    "pollution": 0
+   },
+   "fabric": {
+    "pollution": 0.3
+   },
+   "plastics": {
+    "pollution": 0.6
+   },
+   "electronics": {
+    "pollution": 0.35
+   },
+   "bread": {
+    "pollution": 0
+   },
+   "dairy": {
+    "pollution": 0
+   },
+   "pastry": {
+    "pollution": 0
+   },
+   "canned": {
+    "pollution": 0
+   },
+   "beverages": {
+    "pollution": 0
+   },
+   "alcohol": {
+    "pollution": 0
+   },
+   "ultrafood": {
+    "pollution": 0
+   },
+   "meat": {
+    "pollution": 0
+   },
+   "furniture": {
+    "pollution": 0
+   },
+   "fuel": {
+    "pollution": 0.8
+   },
+   "clothing": {
+    "pollution": 0
+   },
+   "appliances": {
+    "pollution": 0.3
+   },
+   "computers": {
+    "pollution": 0
+   },
+   "machinery": {
+    "pollution": 0
+   },
+   "hygiene": {
+    "pollution": 0
+   },
+   "cleaning": {
+    "pollution": 0
+   },
+   "shoes": {
+    "pollution": 0
+   },
+   "cars": {
+    "pollution": 0.5
+   },
+   "trucks": {
+    "pollution": 0
+   },
+   "phones": {
+    "pollution": 0
+   },
+   "tvs": {
+    "pollution": 0
+   },
+   "pharma": {
+    "pollution": 0.3
+   },
+   "robotics": {
+    "pollution": 0
+   }
+  },
+  "lenders": {
+   "fnb": {
+    "rate": 0.006,
+    "securedRate": 0.0042,
+    "base": 200000,
+    "nwFrac": 0.35,
+    "ltv": 0.65,
+    "min": 50000
+   },
+   "cu": {
+    "rate": 0.0085,
+    "securedRate": 0.0065,
+    "base": 100000,
+    "nwFrac": 0.2,
+    "ltv": 0.5,
+    "min": 20000
+   },
+   "dev": {
+    "rate": 0.003,
+    "securedRate": 0.003,
+    "base": 0,
+    "nwFrac": 0,
+    "ltv": 0.8,
+    "min": 200000
+   },
+   "vc": {
+    "rate": 0.011,
+    "securedRate": 0.0085,
+    "base": 500000,
+    "nwFrac": 0.5,
+    "ltv": 0.5,
+    "min": 250000
+   },
+   "shark": {
+    "rate": 0.028,
+    "securedRate": 0.028,
+    "base": 80000,
+    "nwFrac": 0,
+    "ltv": 0,
+    "min": 10000
+   }
+  },
+  "media": {
+   "courier": {
+    "fee": 1500,
+    "lev": 1.25,
+    "slots": 6
+   },
+   "ledger": {
+    "fee": 3000,
+    "lev": 1.4,
+    "slots": 4
+   },
+   "talk": {
+    "fee": 4500,
+    "lev": 1.55,
+    "slots": 4
+   },
+   "fm": {
+    "fee": 8000,
+    "lev": 1.8,
+    "slots": 3
+   },
+   "tvlocal": {
+    "fee": 12000,
+    "lev": 2,
+    "slots": 3
+   },
+   "tv5": {
+    "fee": 25000,
+    "lev": 2.6,
+    "slots": 2
+   }
+  }
+ }
+}

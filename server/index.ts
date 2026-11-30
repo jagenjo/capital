@@ -7,8 +7,12 @@ import { ensurePolitics } from '../shared/politics.js';
 import { createGame, addCompany, applyAction, processTurn, DEFAULT_SETTINGS, growthStatus, seedStarter } from '../shared/engine.js';
 import { submitAction, forecast } from '../shared/desk.js';
 import type { Settings, Action } from '../shared/types.js';
+import { PORTRAIT_COUNT } from '../shared/data.js';
 import { buildWorld } from '../shared/world.js';
 import { buildView, type GameRec, type PlayerRec } from './view.js';
+import { loadConfig, setConfig, snapshot, configRev } from './config.js';
+
+console.log('Economy config:', loadConfig()); // before any game is loaded: the values follow config/economy.json
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -103,6 +107,11 @@ const adminGameInfo = (g: GameRec) => ({
   players: g.players.map(p => { const c = g.state.companies.find(x => x.id === p.companyId); return { id: p.id, name: p.name, company: c?.name, ready: c?.ready, bankrupt: c?.bankrupt, lastSeen: p.lastSeen }; }),
   ais: g.state.companies.filter(c => c.isAI).map(c => ({ name: c.name, bankrupt: c.bankrupt })),
 });
+// the economy config: the admin page reads and saves it, every client reads it (so that its own copy of the rules matches the server's)
+app.get('/api/config', wrap((_req, res) => res.json({ rev: configRev(), config: snapshot() })));
+app.get('/api/admin/config', adminAuth, wrap((_req, res) => res.json({ rev: configRev(), config: snapshot() })));
+app.put('/api/admin/config', adminAuth, wrap((req, res) => { const c = setConfig(req.body?.config ?? req.body ?? {}); res.json({ rev: configRev(), config: c }); }));
+app.post('/api/admin/config/reset', adminAuth, wrap((_req, res) => { const c = setConfig({}); res.json({ rev: configRev(), config: c }); }));
 app.get('/api/admin/games', adminAuth, wrap((_req, res) => res.json([...games.values()].map(adminGameInfo))));
 app.post('/api/admin/games', adminAuth, wrap((req, res) => {
   const b = req.body ?? {}; const d = DEFAULT_SETTINGS;
@@ -112,7 +121,7 @@ app.post('/api/admin/games', adminAuth, wrap((req, res) => {
     startCash: n(b.startCash, d.startCash, 100_000, 100_000_000), startYear: Math.round(n(b.startYear, d.startYear, 1900, 2100)),
     maxMonths: Math.round(n(b.maxMonths, d.maxMonths, 6, 1200)), targetNetWorth: n(b.targetNetWorth, d.targetNetWorth, 0, 1e12),
     aiCompanies: Math.round(n(b.aiCompanies, d.aiCompanies, 0, 8)), aiSkill: n(b.aiSkill, 1, 0.5, 1.5),
-    cityCount: Math.round(n(b.cityCount, d.cityCount, 3, 16)), maxPlayers: Math.round(n(b.maxPlayers, d.maxPlayers, 1, 12)),
+    cityCount: Math.round(n(b.cityCount, d.cityCount, 3, 16)), citySize: n(b.citySize, 1, 0.4, 3), maxPlayers: Math.round(n(b.maxPlayers, d.maxPlayers, 1, 12)),
     turnIntervalHours: n(b.turnIntervalHours, 24, 0.01, 24 * 30), advanceWhenReady: b.advanceWhenReady !== false,
     seed: b.seed ? Math.round(n(b.seed, 1, 1, 2 ** 31)) : Math.floor(Math.random() * 2 ** 31), events: b.events !== false, starter: b.starter !== false,
   };
@@ -159,7 +168,7 @@ app.post('/api/games/:id/join', wrap((req, res) => {
   if (g.state.finished) return void res.status(400).json({ error: 'Game is finished' });
   if (g.gameHash && !safeEq(hash(String(b.gamePassword ?? ''), g.gameSalt), g.gameHash)) return void res.status(403).json({ error: 'Wrong game password' });
   if (g.players.length >= g.state.settings.maxPlayers) return void res.status(400).json({ error: 'Game is full' });
-  const company = addCompany(g.state, { name: String(b.companyName ?? '').trim().slice(0, 30) || `${name} Corp.`, playerId: name, portrait: Number.isInteger(b.portrait) ? b.portrait % 72 : undefined, color: /^#[0-9a-f]{6}$/i.test(b.color ?? '') ? b.color : undefined });
+  const company = addCompany(g.state, { name: String(b.companyName ?? '').trim().slice(0, 30) || `${name} Corp.`, playerId: name, portrait: Number.isInteger(b.portrait) ? b.portrait % PORTRAIT_COUNT : undefined, color: /^#[0-9a-f]{6}$/i.test(b.color ?? '') ? b.color : undefined });
   if (g.state.settings.starter !== false) seedStarter(g.state, company);
   const salt = rid(8); const p: PlayerRec = { id: rid(4), name, salt, hash: hash(pw, salt), token: rid(), companyId: company.id, lastSeen: Date.now() };
   g.players.push(p); g.state.news.push({ turn: g.state.turn, text: `${company.name} (${name}) enters the market.`, kind: 'info' }); save(g);

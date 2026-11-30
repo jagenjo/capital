@@ -1,4 +1,4 @@
-import { COMPANY_COLORS } from '../../shared/data.js';
+import { COMPANY_COLORS, PORTRAIT_COUNT } from '../../shared/data.js';
 import { h, money, asset, toast, langButton } from './util.js';
 import { tr } from './i18n.js';
 import { icon } from './icons.js';
@@ -7,6 +7,7 @@ import { settingsScreen } from './settings.js';
 import { api } from './api.js';
 import { S } from './state.js';
 import { mapScreen } from './map.js';
+import { loadEconomy, syncEconomy } from './economy.js';
 import { logoEl } from './logo.js';
 import { personImg } from './prodimg.js';
 import { makeWorldImage, findResources, restoreMapState, saveMapState } from './worldmap.js';
@@ -38,8 +39,8 @@ async function lobby() {
   const pw = h('input', { type: 'password', placeholder: 'Your password' });
   const gpw = h('input', { type: 'password', placeholder: 'Game password (if any)' });
   const comp = h('input', { type: 'text', placeholder: 'Company name (new players)' });
-  let portrait = Math.floor(Math.random() * 72); let color = COMPANY_COLORS[Math.floor(Math.random() * COMPANY_COLORS.length)];
-  const portraits = h('div', { class: 'portraits' }, Array.from({ length: 72 }, (_, i) => {
+  let portrait = Math.floor(Math.random() * PORTRAIT_COUNT); let color = COMPANY_COLORS[Math.floor(Math.random() * COMPANY_COLORS.length)];
+  const portraits = h('div', { class: 'portraits' }, Array.from({ length: PORTRAIT_COUNT }, (_, i) => {
     const im = personImg(i, 40, 'border:2px solid transparent;cursor:pointer', i === portrait ? 'sel' : ''); im.addEventListener('click', () => { portrait = i; portraits.querySelectorAll('.pimg').forEach((x, j) => x.classList.toggle('sel', j === i)); }); return im;
   }));
   const colors = h('div', { class: 'row' }, COMPANY_COLORS.map(c => h('span', { style: `width:22px;height:22px;background:${c};cursor:pointer;border:2px solid ${c === color ? '#000' : 'transparent'}`, onclick: (e: Event) => { color = c; colors.querySelectorAll('span').forEach(s => ((s as HTMLElement).style.borderColor = 'transparent')); (e.target as HTMLElement).style.borderColor = '#000'; } })));
@@ -87,7 +88,7 @@ async function refresh(first: boolean) {
   const v = await api.view(S.gameId, S.token);
   S.offset = v.serverNow - Date.now();
   if (!S.world || S.world.id !== v.worldId || S.world.rev !== v.worldRev) { const w = await api.world(S.gameId, S.token); S.world = { ...w, img: makeWorldImage(w.w, w.h, w.tiles, w.rails), res: findResources(w.tiles) }; }
-  syncDeposits(v);
+  syncDeposits(v); await syncEconomy(v); // the rules the server plays by (the admin can change them)
   const changed = lastTurn >= 0 && v.turn !== lastTurn;
   if (first) {
     S.city = v.cities.reduce((best, c) => c.pop > v.cities[best].pop ? c.id : best, 0);
@@ -178,4 +179,4 @@ function askMobile() {
   document.body.appendChild(ov);
 }
 askMobile();
-lobby();
+loadEconomy().then(() => lobby());

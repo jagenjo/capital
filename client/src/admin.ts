@@ -1,7 +1,9 @@
 import { h, toast, asset, langButton } from './util.js';
 import { adminApi } from './api.js';
+import { economyPanel } from './adminconfig.js';
 
 let token = sessionStorage.getItem('capital.admin') ?? '';
+let adminTab: 'games' | 'economy' = sessionStorage.getItem('capital.adminTab') === 'economy' ? 'economy' : 'games';
 const api = adminApi(() => token);
 const app = document.getElementById('app')!;
 
@@ -16,6 +18,7 @@ function loginScreen() {
     h('div', { class: 'row' }, h('button', { class: 'primary', onclick: go }, 'Log in'), h('a', { href: './' }, 'Back to game')))));
 }
 
+const CITY_SIZES: [string, number][] = [['Tiny (×0.4)', 0.4], ['Small (×0.65)', 0.65], ['Medium (×1)', 1], ['Large (×1.5)', 1.5], ['Huge (×2.2)', 2.2], ['Giant (×3)', 3]];
 const field = (label: string, input: HTMLElement, hint = '') => [h('label', { class: 'muted' }, label), h('div', null, input, hint && h('span', { class: 'note', style: 'margin-left:8px' }, hint))];
 
 const KIND: Record<string, string> = { idea: '💡 Idea', balance: '⚖ Balance', bug: '🐞 Broken', other: 'Other' };
@@ -42,6 +45,7 @@ async function panel() {
     aiCompanies: h('input', { type: 'number', value: 3, min: 0, max: 8 }),
     aiSkill: h('input', { type: 'number', value: 1, step: 0.1, min: 0.5, max: 1.5 }),
     cityCount: h('input', { type: 'number', value: 8, min: 3, max: 16 }),
+    citySize: h('select', null, CITY_SIZES.map(([label, v]) => h('option', { value: String(v), selected: v === 1 }, label))),
     maxPlayers: h('input', { type: 'number', value: 6, min: 1, max: 12 }),
     turnIntervalHours: h('input', { type: 'number', value: 24, step: 1 }),
     advanceWhenReady: h('input', { type: 'checkbox', checked: true }),
@@ -61,7 +65,7 @@ async function panel() {
       ...field('Starting cash ($)', f.startCash), ...field('Start year', f.startYear),
       ...field('Game length (months)', f.maxMonths, 'turns until the game ends'), ...field('Net worth goal ($)', f.targetNetWorth, '0 = disabled'),
       ...field('AI companies', f.aiCompanies), ...field('AI skill', f.aiSkill, '0.5 easy … 1.5 hard'),
-      ...field('Cities', f.cityCount), ...field('Max players', f.maxPlayers),
+      ...field('Cities', f.cityCount), ...field('City size', f.citySize, 'how many people live in the cities (and towns) at the start: the metropolis, cities and towns all scale'), ...field('Max players', f.maxPlayers),
       ...field('Auto-turn every (hours)', f.turnIntervalHours, '24 = one month per day'),
       ...field('Play turn when all ready', f.advanceWhenReady, 'otherwise wait for the timer'),
       ...field('Random events', f.events), ...field('Starter business', f.starter, 'new companies begin with a working farm, bakery and shop'), ...field('Map seed', f.seed)),
@@ -81,7 +85,7 @@ async function panel() {
           g.players.map((p: any) => h('tr', null, h('td', null, p.name), h('td', null, p.company + (p.bankrupt ? ' (bankrupt)' : '')), h('td', null, p.ready ? '✔' : '–'),
             h('td', null, p.lastSeen ? new Date(p.lastSeen).toLocaleString() : ''),
             h('td', null, h('button', { class: 'danger', onclick: async () => { if (confirm(`Remove ${p.name} and liquidate their company?`)) { await api.kick(g.id, p.id); panel(); } } }, 'Remove')))))),
-      h('div', { class: 'note' }, `AI: ${g.ais.map((a: any) => a.name + (a.bankrupt ? ' ✗' : '')).join(', ') || 'none'} · ${g.settings.cityCount} cities · seed ${g.settings.seed}`),
+      h('div', { class: 'note' }, `AI: ${g.ais.map((a: any) => a.name + (a.bankrupt ? ' ✗' : '')).join(', ') || 'none'} · ${g.settings.cityCount} cities (${(CITY_SIZES.find(x => x[1] === (g.settings.citySize ?? 1)) ?? ['custom'])[0].toLowerCase().replace(/ \(.*/, '')} size) · seed ${g.settings.seed}`),
       h('div', { class: 'row' },
         h('button', { class: 'primary', disabled: g.finished, onclick: async () => { await api.turn(g.id); toast('Turn played', 'ok'); panel(); } }, 'Play turn now'),
         h('button', { disabled: g.finished, onclick: async () => { await api.patch(g.id, { paused: !g.paused }); panel(); } }, g.paused ? 'Resume' : 'Pause'),
@@ -92,11 +96,13 @@ async function panel() {
         h('button', { class: 'danger', onclick: async () => { if (confirm(`Delete "${g.name}" permanently?`)) { await api.del(g.id); panel(); } } }, 'Delete')));
   };
 
+  const eco = adminTab === 'economy' ? await economyPanel(api, panel) : h('div');
   app.replaceChildren(h('div', { class: 'content col' },
     h('div', { class: 'row' }, h('img', { src: asset('title/gameset.jpg'), style: 'height:60px;border:1px solid #bbb' }), h('h1', { style: 'margin:0' }, 'Capital — admin panel'), h('span', { class: 'grow' }),
       h('a', { href: './' }, '← Game'), langButton(panel), h('button', { onclick: () => { token = ''; sessionStorage.removeItem('capital.admin'); loginScreen(); } }, 'Log out')),
-    createPanel, h('h2', null, `Games (${games.length})`), ...games.map(gameCard), suggestionsPanel(sugg), games.length === 0 && h('div', { class: 'muted' }, 'No games yet.')));
+    h('div', { class: 'row', style: 'gap:4px' }, (['games', 'economy'] as const).map(k => h('button', { class: 'tab' + (adminTab === k ? ' active' : ''), onclick: () => { adminTab = k; sessionStorage.setItem('capital.adminTab', k); panel(); } }, k === 'games' ? 'Games' : 'Economy settings'))),
+    ...(adminTab === 'economy' ? [eco] : [createPanel, h('h2', null, `Games (${games.length})`), ...games.map(gameCard), suggestionsPanel(sugg), games.length === 0 && h('div', { class: 'muted' }, 'No games yet.')])));
 }
 
 token ? panel() : loginScreen();
-setInterval(() => { if (token && !document.querySelector('input:focus')) panel(); }, 30000);
+setInterval(() => { if (token && adminTab === 'games' && !document.querySelector('input:focus')) panel(); }, 30000); // the economy tab does not refresh itself: it may hold unsaved edits

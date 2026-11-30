@@ -4,15 +4,16 @@ import { PRODUCTS, BUILDINGS, PROSPECT_KINDS, type ProductId } from './data.js';
 import type { GameState, Company, Building, Action, Deal } from './types.js';
 import { isUnlocked, canResearch, overdraftLimit, fmtMoney, lotKey } from './engine.js';
 import { addFriend } from './desk.js';
+import { CFG, onConfig } from './config.js';
 
 type Res = { ok: true; info?: string } | { error: string };
 const err = (e: string): Res => ({ error: e });
 const company = (s: GameState, id: string) => s.companies.find(c => c.id === id);
 const say = (c: Company | undefined, s: GameState, text: string) => { c?.news.push({ turn: s.turn, text }); };
-const DEAL_HISTORY = 12, OFFER_LIFE = 4; // months a finished deal stays on file; months an unanswered offer lives
+let DEAL_HISTORY = CFG.DEAL_HISTORY, OFFER_LIFE = CFG.OFFER_LIFE; // months a finished deal stays on file; months an unanswered offer lives
 
 // ---- what things are worth (suggested prices, and what the AI will pay at most)
-export const TECH_POINT_VALUE = 9000, RESEARCH_POINT_VALUE = 2500, DEPOSIT_TILE_VALUE = 30000, FACILITY_VALUE = 0.9;
+export let TECH_POINT_VALUE = CFG.TECH_POINT_VALUE, RESEARCH_POINT_VALUE = CFG.RESEARCH_POINT_VALUE, DEPOSIT_TILE_VALUE = CFG.DEPOSIT_TILE_VALUE, FACILITY_VALUE = CFG.FACILITY_VALUE;
 export const techValue = (mine: number, theirs: number) => Math.round(Math.max(0, mine - theirs) * TECH_POINT_VALUE / 100) * 100;
 export const unlockValue = (p: ProductId) => Math.round((PRODUCTS[p].research ?? 0) * RESEARCH_POINT_VALUE / 1000) * 1000;
 export const depositValue = (tiles: number) => tiles * DEPOSIT_TILE_VALUE;
@@ -98,3 +99,8 @@ export function aiAnswerDeals(s: GameState) {
 }
 /** Friends pay up to 15% more, enemies 15% less. */
 const addFriendBonus = (ai: Company, other: string) => (ai.friend?.[other] ?? 0) / 100 * 0.15;
+
+// ---- the economy's tunable values follow the config (shared/config.ts): these constants are copied from it now and after every change
+onConfig(() => {
+  DEAL_HISTORY = CFG.DEAL_HISTORY; OFFER_LIFE = CFG.OFFER_LIFE; TECH_POINT_VALUE = CFG.TECH_POINT_VALUE; RESEARCH_POINT_VALUE = CFG.RESEARCH_POINT_VALUE; DEPOSIT_TILE_VALUE = CFG.DEPOSIT_TILE_VALUE; FACILITY_VALUE = CFG.FACILITY_VALUE;
+});

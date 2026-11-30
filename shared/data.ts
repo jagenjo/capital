@@ -1,5 +1,6 @@
 // Static game data: products, building types, terrain. Shared by server engine and client UI.
 
+import { CFG, onConfig } from './config.js';
 export type ProductId =
   | 'grain' | 'livestock' | 'cotton' | 'corn' | 'vegetables' | 'fruits' | 'canned' | 'sugar' | 'beverages' | 'alcohol' | 'machinery' | 'ultrafood' | 'fabric' | 'shoes' | 'timber' | 'ore' | 'copper' | 'stone' | 'rare' | 'chemicals' | 'hygiene' | 'cleaning' | 'dairy' | 'pastry' | 'cmaterials' | 'oil'
   | 'steel' | 'components' | 'plastics' | 'electronics'
@@ -45,6 +46,7 @@ export interface ProductDef {
   spoil: number;        // monthly spoilage fraction of stock
   photo?: string;       // source picture of the product itself (only products that have one); everything is drawn from the atlas, see ATLAS
   unit: string;
+  grow?: number;        // farm goods: months before the first harvest after a farm switches to this crop (or herd)
   research?: number;    // hi-tech: research points a company needs (R&D building) before it may manufacture this
   after?: ProductId;    // ...and this product must already be unlocked
   // computed
@@ -52,15 +54,15 @@ export interface ProductDef {
   depth: number;
 }
 
-export const BASE_WAGE = 2400;
+export let BASE_WAGE = CFG.BASE_WAGE;
 
 type RawDef = Omit<ProductDef, 'basePrice' | 'depth' | 'category'>;
 const defs: RawDef[] = [
-  { id: 'grain', name: 'Grain', kind: 'raw', recipe: {}, cap: 300, workers: 6, rawPrice: 110, spoil: 0.03, unit: 't' },
-  { id: 'corn', name: 'Corn', kind: 'raw', recipe: {}, cap: 320, workers: 6, rawPrice: 95, spoil: 0.03, unit: 't' },
-  { id: 'vegetables', name: 'Vegetables', kind: 'raw', recipe: {}, cap: 300, workers: 7, rawPrice: 85, spoil: 0.12, unit: 't' }, // fresh: spoils fast
-  { id: 'cotton', name: 'Cotton', kind: 'raw', recipe: {}, cap: 250, workers: 6, rawPrice: 150, spoil: 0.01, unit: 't' },
-  { id: 'livestock', name: 'Livestock', kind: 'raw', recipe: {}, cap: 100, workers: 6, rawPrice: 400, spoil: 0.04, unit: 'head' },
+  { id: 'grain', name: 'Grain', kind: 'raw', recipe: {}, cap: 300, workers: 6, rawPrice: 110, spoil: 0.03, unit: 't', grow: 3 },
+  { id: 'corn', name: 'Corn', kind: 'raw', recipe: {}, cap: 320, workers: 6, rawPrice: 95, spoil: 0.03, unit: 't', grow: 4 },
+  { id: 'vegetables', name: 'Vegetables', kind: 'raw', recipe: {}, cap: 300, workers: 7, rawPrice: 85, spoil: 0.12, unit: 't', grow: 2 }, // fresh: spoils fast
+  { id: 'cotton', name: 'Cotton', kind: 'raw', recipe: {}, cap: 250, workers: 6, rawPrice: 150, spoil: 0.01, unit: 't', grow: 5 },
+  { id: 'livestock', name: 'Livestock', kind: 'raw', recipe: {}, cap: 100, workers: 6, rawPrice: 400, spoil: 0.04, unit: 'head', grow: 6 },
   { id: 'timber', name: 'Timber', kind: 'raw', recipe: {}, cap: 400, workers: 6, rawPrice: 90, spoil: 0, unit: 'm³' },
   { id: 'ore', name: 'Iron ore', kind: 'raw', recipe: {}, cap: 600, workers: 8, rawPrice: 70, spoil: 0, unit: 't' },
   { id: 'copper', name: 'Copper ore', kind: 'raw', recipe: {}, cap: 400, workers: 8, rawPrice: 140, spoil: 0, unit: 't' },
@@ -83,7 +85,7 @@ const defs: RawDef[] = [
   { id: 'bread', name: 'Bread', kind: 'consumer', recipe: { grain: 1 }, cap: 300, workers: 8, demandPerK: 5.0, spoil: 0.25, photo: 'method/bread.jpg', unit: 't' },
   { id: 'dairy', name: 'Dairy products', kind: 'consumer', recipe: { livestock: 1 }, cap: 200, workers: 8, demandPerK: 2.6, spoil: 0.15, unit: 't' },
   { id: 'pastry', name: 'Pastry & cakes', kind: 'consumer', recipe: { dairy: 1, grain: 1, sugar: 0.5 }, cap: 200, workers: 10, demandPerK: 1.8, spoil: 0.2, photo: 'method/cookie.jpg', unit: 't' },
-  { id: 'fruits', name: 'Fruits', kind: 'raw', recipe: {}, cap: 280, workers: 7, rawPrice: 110, spoil: 0.12, unit: 't' }, // fresh: spoils fast
+  { id: 'fruits', name: 'Fruits', kind: 'raw', recipe: {}, cap: 280, workers: 7, rawPrice: 110, spoil: 0.12, unit: 't', grow: 6 }, // fresh: spoils fast; trees take years to bear
   { id: 'canned', name: 'Canned food', kind: 'consumer', recipe: { vegetables: 1, livestock: 1 }, cap: 250, workers: 9, demandPerK: 1.5, spoil: 0.01, unit: 't' },
   { id: 'beverages', name: 'Beverages', kind: 'consumer', recipe: { sugar: 1, fruits: 1 }, cap: 300, workers: 8, demandPerK: 3.2, spoil: 0.05, photo: 'method/cola.jpg', unit: 'kl' },
   { id: 'alcohol', name: 'Alcoholic drinks', kind: 'consumer', recipe: { sugar: 1, timber: 1 }, cap: 160, workers: 10, demandPerK: 1.4, spoil: 0.01, photo: 'method/wine.jpg', unit: 'kl' },
@@ -129,7 +131,7 @@ function build(id: ProductId): ProductDef {
     let inputs = 0;
     for (const [k, q] of Object.entries(d.recipe)) { const p = build(k as ProductId); inputs += p.basePrice * q!; depth = Math.max(depth, p.depth + 1); }
     const labour = (d.workers * BASE_WAGE) / d.cap;
-    basePrice = Math.round((inputs + labour * 1.7) * 100) / 100;
+    basePrice = Math.round((inputs + labour * CFG.PRICE_LABOUR_MULT) * 100) / 100;
     if (basePrice > 100) basePrice = Math.round(basePrice);
   }
   return (PRODUCTS[id] = { ...d, category: CATEGORY_OF[id], basePrice, depth });
@@ -183,7 +185,7 @@ export const FACILITY_NAME_ONLY: BuildingType[] = ['copper', 'quarry', 'rare', '
 /** Definition of a placed building: supermarkets are stores flagged `super`. */
 /** Oil rigs: oil wells built on an offshore oil field. They cost 2.5 times as much to build; the rig's upkeep and wages are far higher too. */
 export const offshoreMult = (t: string) => t === 'k' ? 2.5 : 1;
-export const RIG_MAINT = 3, RIG_WAGES = 1.5;
+export let RIG_MAINT = CFG.RIG_MAINT, RIG_WAGES = CFG.RIG_WAGES;
 export const defOf = (b: { type: BuildingType; super?: boolean; off?: boolean }) => b.off ? { ...BUILDINGS[b.type], name: 'Oil rig', desc: 'An oil well at sea: dear to build and to operate.' } : BUILDINGS[b.super ? 'supermarket' : b.type];
 export const RAW_FOR_BUILDING: Record<string, ProductId[]> = { farm: ['grain', 'corn', 'vegetables', 'fruits', 'livestock', 'cotton'], forest: ['timber'], mine: ['ore'], copper: ['copper'], quarry: ['stone'], rare: ['rare'], phosmine: ['phosphate'], oil: ['oil'] };
 
@@ -214,7 +216,7 @@ export const TERRAIN_INFO: Record<Terrain, { name: string; color: string; price:
 };
 
 /** Experience: the longer a farm or factory has been making a good, the better it gets at it: +0.5% output per month, up to +20% (40 months). */
-export const EXP_RATE = 0.005, EXP_MAX = 0.2;
+export let EXP_RATE = CFG.EXP_RATE, EXP_MAX = CFG.EXP_MAX;
 export const expBonus = (b: { exp?: Partial<Record<string, number>> }, p: string | null | undefined): number => p ? Math.min(EXP_MAX, (b.exp?.[p] ?? 0) * EXP_RATE) : 0;
 /** What an R&D lab can improve about a product (each aspect has its own 0-100 level per product and company). Quality is the company's tech level for the product. */
 export type Aspect = 'technology' | 'quality' | 'productivity' | 'transportation' | 'efficiency' | 'durability';
@@ -229,20 +231,20 @@ export const ASPECTS: Record<Aspect, { name: string; desc: string }> = {
 export const ASPECT_ORDER: Aspect[] = ['technology', 'quality', 'productivity', 'transportation', 'efficiency', 'durability'];
 export const ASPECT_FX = { productivity: 0.3, transportation: 0.4, efficiency: 0.2, maintenance: 0.15, durability: 0.6 };
 /** Prospecting: an R&D lab set to search for deposits spends this much a month, and needs about PROSPECT_NEED points (scientists x 0.15 a month) per find. */
-export const PROSPECT_COST = 50000, PROSPECT_NEED = 14;
+export let PROSPECT_COST = CFG.PROSPECT_COST, PROSPECT_NEED = CFG.PROSPECT_NEED;
 export const PROSPECT_KINDS: Record<string, string> = { e: 'Iron ore', c: 'Copper ore', x: 'Rare ores', v: 'Phosphate', o: 'Oil on land', k: 'Oil at sea' };
-export const MAX_LINES = 8;
-export const MAX_AUTO = 5;
+export let MAX_LINES = CFG.MAX_LINES;
+export let MAX_AUTO = CFG.MAX_AUTO;
 /** Hiring above the required headcount still helps: each extra worker counts OVERSTAFF_BONUS of a normal one, up to OVERSTAFF_CAP × the requirement. */
-export const OVERSTAFF_CAP = 2, OVERSTAFF_BONUS = 0.5;
-export const MAX_STORE_SIZE = 5;
+export let OVERSTAFF_CAP = CFG.OVERSTAFF_CAP, OVERSTAFF_BONUS = CFG.OVERSTAFF_BONUS;
+export let MAX_STORE_SIZE = CFG.MAX_STORE_SIZE;
 /** A shop starts with START_SLOTS shelves; paying SHELF_UPGRADE_COST adds the rest, up to STORE_SLOTS. A supermarket has SUPER_SLOTS shelves from the start. */
-export const START_SLOTS = 2, STORE_SLOTS = 4, SUPER_SLOTS = 6, SHELF_UPGRADE_COST = 75_000;
+export let START_SLOTS = CFG.START_SLOTS, STORE_SLOTS = CFG.STORE_SLOTS, SUPER_SLOTS = CFG.SUPER_SLOTS, SHELF_UPGRADE_COST = CFG.SHELF_UPGRADE_COST;
 /** The goods a supermarket may sell (food, drinks, cleaning and hygiene): its shelves are filled in this order and nothing else can be put on them. */
 export const SUPER_PRODUCTS: ProductId[] = ['bread', 'dairy', 'meat', 'canned', 'beverages', 'pastry', 'sugar', 'ultrafood', 'alcohol', 'cleaning', 'hygiene'];
-export const IMPORT_MARKUP = 1.35;
-export const IMPORT_QUALITY = 35;
-export const NPC_SHARE_MARKUP = 1.12;
+export let IMPORT_MARKUP = CFG.IMPORT_MARKUP;
+export let IMPORT_QUALITY = CFG.IMPORT_QUALITY;
+export let NPC_SHARE_MARKUP = CFG.NPC_SHARE_MARKUP;
 export const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export const COMPANY_COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#2a9d8f', '#f032e6', '#9a6324', '#808000', '#000075', '#e6a800', '#008080'];
@@ -281,7 +283,7 @@ export const LENDERS: Lender[] = [
   { id: 'shark', name: 'Quick Cash Ltd', blurb: 'Cash today, no questions asked. Ruinous rates, back within weeks.', type: 'bullet', terms: [1, 3], rate: 0.0280, securedRate: 0.0280, base: 80_000, nwFrac: 0, ltv: 0, collateral: 'none', min: 10_000 },
 ];
 
-export const MALL_UNITS = 8, MALL_MIN_BRAND = 8, MALL_FITOUT = 40000, MALL_TRAFFIC = 1.35, MALL_BRAND_BOOST = 2, MALL_LEASE = 12, MALL_PER_CITY = 2;
+export let MALL_UNITS = CFG.MALL_UNITS, MALL_MIN_BRAND = CFG.MALL_MIN_BRAND, MALL_FITOUT = CFG.MALL_FITOUT, MALL_TRAFFIC = CFG.MALL_TRAFFIC, MALL_BRAND_BOOST = CFG.MALL_BRAND_BOOST, MALL_LEASE = CFG.MALL_LEASE, MALL_PER_CITY = CFG.MALL_PER_CITY;
 
 /** Months of construction before a new building operates (ready-built vacancies are instant). */
 /** Media outlets a company can sign advertising contracts with. fee = monthly price (before term discount),
@@ -296,23 +298,23 @@ export const MEDIA: MediaDef[] = [
   { id: 'tv5', name: 'Channel 5', kind: 'tv', fee: 25000, lev: 2.6, slots: 2, blurb: 'Prime-time national television.' },
 ];
 export const MEDIA_TERMS = [3, 6, 12]; export const MEDIA_DISCOUNT: Record<number, number> = { 3: 0, 6: 0.05, 12: 0.12 };
-export const ARTICLE_FEE = 5000; // paying the newspaper to print a notice from your company
-export const ARTICLE_MAX = 400;   // characters
-export const MEDIA_CANCEL_MONTHS = 2; // cancelling early costs this many months of fee
+export let ARTICLE_FEE = CFG.ARTICLE_FEE; // paying the newspaper to print a notice from your company
+export let ARTICLE_MAX = CFG.ARTICLE_MAX;   // characters
+export let MEDIA_CANCEL_MONTHS = CFG.MEDIA_CANCEL_MONTHS; // cancelling early costs this many months of fee
 
 /** Operating supplies some facilities burn while they work (units per unit produced): farms run tractors on fuel. Without them they work by hand at 40% output. */
 export const SUPPLIES: Partial<Record<BuildingType, Partial<Record<ProductId, number>>>> = { farm: { fuel: 0.05, fertilizer: 0.03 } };
-export const SUPPLY_HAND = 0.4;
+export let SUPPLY_HAND = CFG.SUPPLY_HAND;
 /** Store decoration: money spent adds decoration points (DECOR_COST per point, per size step of the store); the level fades DECOR_FADE a month and, at 100, adds DECOR_BRAND brand points a month to every product on the shelves. */
-export const DECOR_COST = 2500, DECOR_FADE = 0.04, DECOR_BRAND = 2.4, DECOR_ATTRACT = 0.3; // at 100 decoration a shop attracts 30% more customers
+export let DECOR_COST = CFG.DECOR_COST, DECOR_FADE = CFG.DECOR_FADE, DECOR_BRAND = CFG.DECOR_BRAND, DECOR_ATTRACT = CFG.DECOR_ATTRACT; // at 100 decoration a shop attracts 30% more customers
 /** Land in cities costs LOT_PER_PERSON dollars per inhabitant of the tile (twice the people, twice the price); building anywhere pays BUILD_TAX of land + construction to the city. */
-export const LOT_PER_PERSON = 12, LOT_MIN = 4000, BUILD_TAX = 0.04;
+export let LOT_PER_PERSON = CFG.LOT_PER_PERSON, LOT_MIN = CFG.LOT_MIN, BUILD_TAX = CFG.BUILD_TAX;
 export const BUILD_TURNS: Record<BuildingType, number> = { farm: 1, forest: 1, mine: 2, copper: 2, quarry: 2, rare: 2, phosmine: 2, oil: 2, factory: 1, store: 1, supermarket: 1, rd: 1, mall: 3, hq: 2, depot: 1 };
 
-/** The people portraits (client/public/assets/atlas/people.png): one atlas of equal square cells, portrait n at slot n (numbering from 0; new portraits go in the free slots, raise
- *  PORTRAIT_COUNT when you add some). Build it from assets/person/NN.png with `npm run peopleatlas`; the page people.html shows every cell. */
-export const PORTRAIT_ATLAS = { cols: 12, rows: 8, cell: 60, file: 'atlas/people.png' } as const;
-export const PORTRAIT_COUNT = 72;
+/** The people portraits (client/public/assets/atlas/profiles.png): one atlas of equal square cells, portrait n at slot n (numbering from 0). Build it from the faces in profile_pictures/
+ *  with `npm run profileatlas` (tools/faces.ts downloads them): 16 x 16 cells of 60x60, 64 colours. The older hand-made set (people.png) is no longer used. */
+export const PORTRAIT_ATLAS = { cols: 16, rows: 16, cell: 60, file: 'atlas/profiles.png' } as const;
+export const PORTRAIT_COUNT = 256;
 /** The tile pictures shown in the tile panel (files in assets/pict) and the tile atlas (client/public/assets/atlas/terrain.png), laid out like the product atlas:
  *  a slot is the index in TERRAIN_ORDER (new tile types go at the END). Tile types in TERRAIN_NAME_ONLY show a framed name instead of a picture.
  *  `npm run atlas -- terrain --force` regenerates it from TERRAIN_PHOTO (overwrites hand-made art). */
@@ -323,3 +325,26 @@ export const TERRAIN_PHOTO: Record<Terrain, string> = {
 export const TERRAIN_ATLAS = { cols: 8, rows: 8, cellW: 150, cellH: 120, file: 'atlas/terrain.png' } as const;
 export const TERRAIN_ORDER: Terrain[] = ['d', 'a', 'g', 'f', 't', 'm', 'o', 'e', 'c', 'x', 'l', 'u', 'r', 's', 'w', 'p', 'h', 'i', 'k', 'y', 'z', 'j', 'v']; // road = slot 12 (col 5, row 2): the highway photo
 export const TERRAIN_NAME_ONLY: Terrain[] = []; // every tile type has its picture in the atlas now
+
+/** Works the base price and depth of every good out again from its ingredients, crew and output (after the config changed any of them). */
+export function repriceProducts() {
+  const memo = new Map<ProductId, { basePrice: number; depth: number }>();
+  const go = (id: ProductId): { basePrice: number; depth: number } => {
+    const hit = memo.get(id); if (hit) return hit; const d = PRODUCTS[id]; let basePrice = d.rawPrice ?? 0, depth = 0;
+    if (d.kind !== 'raw') {
+      let inputs = 0; for (const [k, q] of Object.entries(d.recipe)) { const p = go(k as ProductId); inputs += p.basePrice * q!; depth = Math.max(depth, p.depth + 1); }
+      basePrice = Math.round((inputs + (d.workers * BASE_WAGE) / d.cap * CFG.PRICE_LABOUR_MULT) * 100) / 100; if (basePrice > 100) basePrice = Math.round(basePrice);
+    }
+    const r = { basePrice, depth }; memo.set(id, r); return r;
+  };
+  for (const p of PRODUCT_LIST) { const r = go(p.id); p.basePrice = r.basePrice; p.depth = r.depth; }
+}
+
+// ---- the economy's tunable values follow the config (shared/config.ts): these constants are copied from it now and after every change
+onConfig(() => {
+  BASE_WAGE = CFG.BASE_WAGE; RIG_MAINT = CFG.RIG_MAINT; RIG_WAGES = CFG.RIG_WAGES; EXP_RATE = CFG.EXP_RATE; EXP_MAX = CFG.EXP_MAX; PROSPECT_COST = CFG.PROSPECT_COST; PROSPECT_NEED = CFG.PROSPECT_NEED; MAX_LINES = CFG.MAX_LINES; MAX_AUTO = CFG.MAX_AUTO; OVERSTAFF_CAP = CFG.OVERSTAFF_CAP; OVERSTAFF_BONUS = CFG.OVERSTAFF_BONUS; MAX_STORE_SIZE = CFG.MAX_STORE_SIZE; START_SLOTS = CFG.START_SLOTS; STORE_SLOTS = CFG.STORE_SLOTS; SUPER_SLOTS = CFG.SUPER_SLOTS; SHELF_UPGRADE_COST = CFG.SHELF_UPGRADE_COST; IMPORT_MARKUP = CFG.IMPORT_MARKUP; IMPORT_QUALITY = CFG.IMPORT_QUALITY; NPC_SHARE_MARKUP = CFG.NPC_SHARE_MARKUP; MALL_UNITS = CFG.MALL_UNITS; MALL_MIN_BRAND = CFG.MALL_MIN_BRAND; MALL_FITOUT = CFG.MALL_FITOUT; MALL_TRAFFIC = CFG.MALL_TRAFFIC; MALL_BRAND_BOOST = CFG.MALL_BRAND_BOOST; MALL_LEASE = CFG.MALL_LEASE; MALL_PER_CITY = CFG.MALL_PER_CITY; ARTICLE_FEE = CFG.ARTICLE_FEE; ARTICLE_MAX = CFG.ARTICLE_MAX; MEDIA_CANCEL_MONTHS = CFG.MEDIA_CANCEL_MONTHS; SUPPLY_HAND = CFG.SUPPLY_HAND; DECOR_COST = CFG.DECOR_COST; DECOR_FADE = CFG.DECOR_FADE; DECOR_BRAND = CFG.DECOR_BRAND; DECOR_ATTRACT = CFG.DECOR_ATTRACT; LOT_PER_PERSON = CFG.LOT_PER_PERSON; LOT_MIN = CFG.LOT_MIN; BUILD_TAX = CFG.BUILD_TAX;
+  ASPECT_FX.productivity = CFG.ASPECT_PRODUCTIVITY; ASPECT_FX.transportation = CFG.ASPECT_TRANSPORT; ASPECT_FX.efficiency = CFG.ASPECT_EFFICIENCY; ASPECT_FX.maintenance = CFG.ASPECT_MAINT; ASPECT_FX.durability = CFG.ASPECT_DURABILITY;
+  SUPPLIES.farm = { ...SUPPLIES.farm, fuel: CFG.SUPPLY_FUEL, fertilizer: CFG.SUPPLY_FERTILIZER };
+  MEDIA_DISCOUNT[6] = CFG.MEDIA_DISC_6; MEDIA_DISCOUNT[12] = CFG.MEDIA_DISC_12;
+  repriceProducts();
+});

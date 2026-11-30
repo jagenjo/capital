@@ -1,4 +1,5 @@
 // Advertising: brand campaigns are bought as contracts with newspapers, radio and TV stations.
+import { ask } from './dialog.js';
 import { goodsPick } from './goodspicker.js';
 import { contractDoc, contractFolder, dateOfTurn } from './contract.js';
 import { PRODUCTS, PRODUCT_LIST, MEDIA, MEDIA_TERMS, MEDIA_DISCOUNT, MEDIA_CANCEL_MONTHS } from '../../shared/data.js';
@@ -78,7 +79,7 @@ export function marketingScreen(): HTMLElement {
             ['Cancelling early costs ', h('b', null, MEDIA_CANCEL_MONTHS + ' months'), ' of fee (', h('b', null, money(x.fee * MEDIA_CANCEL_MONTHS)), ').'],
           ],
           foot: h('span', null, 'Months left: ', h('b', null, String(x.end - v.turn))),
-          actions: [h('button', { class: 'mini danger', onclick: () => { if (confirm('Cancel this contract? Penalty: ' + money(x.fee * MEDIA_CANCEL_MONTHS) + '.')) act({ type: 'cancelAd', id: x.id }); } }, 'Cancel')],
+          actions: [h('button', { class: 'mini danger', onclick: () => { ask({ title: 'Cancel this contract?', text: 'Penalty: ' + money(x.fee * MEDIA_CANCEL_MONTHS) + '.', ok: 'Cancel contract', cancel: 'Keep it', danger: true }).then(ok => { if (ok) act({ type: 'cancelAd', id: x.id }); }); } }, 'Cancel')],
         }) }; }), 'No media contracts yet.'));
 
   return h('div', null, summary, h('div', { class: 'grid2', style: 'align-items:start' }, prodTable, mine), media);

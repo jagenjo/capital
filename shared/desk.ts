@@ -3,6 +3,7 @@ import { PRODUCTS, BUILDINGS, type ProductId } from './data.js';
 import type { GameState, Company, Building, Action, Order, Card, Contract, Ledger } from './types.js';
 import { aspectMult, buildingResult, applyAction, rnd, cityWage, capacity, factoryPollution, POLLUTION_R, netWorth, processTurn, haulCost, cityTile, overdraftLimit, fmtMoney, treasury, addStock, idle, salePool, poolQty, takePool } from './engine.js';
 import { nearestCity, WORLD_SCALE } from './world.js';
+import { CFG, onConfig } from './config.js';
 
 type Res = { ok: true; info?: string } | { error: string };
 const err = (e: string): Res => ({ error: e });
@@ -10,7 +11,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const marketPrice = (s: GameState, p: ProductId) => PRODUCTS[p].basePrice * (s.market[p]?.idx ?? 1);
 const company = (s: GameState, id: string) => s.companies.find(c => c.id === id);
 // ---- friendliness: how much each AI company likes everybody else (-100 hostile .. +100 allied). It grows with contracts honoured and falls with broken ones and with rivalry.
-export const FRIEND_DECAY = 0.04, FRIEND_RIVAL = 0.4;
+export let FRIEND_DECAY = CFG.FRIEND_DECAY, FRIEND_RIVAL = CFG.FRIEND_RIVAL;
 export const friendOf = (ai: Company | undefined, toId: string) => ai?.isAI ? ai.friend?.[toId] ?? 0 : 0;
 export function addFriend(ai: Company | undefined, toId: string, d: number) { if (!ai?.isAI || !toId || toId === 'npc' || toId === ai.id) return; const f = (ai.friend ??= {}); f[toId] = Math.round(clamp((f[toId] ?? 0) + d, -100, 100) * 10) / 10; }
 /** Products a company makes or puts on its shelves. */
@@ -200,7 +201,7 @@ export function resolveCards(s: GameState) {
 }
 
 // ================================================================ 3. supply contracts
-const CONTRACT_HISTORY = 24; // months a finished or broken contract stays in the files
+let CONTRACT_HISTORY = CFG.CONTRACT_HISTORY; // months a finished or broken contract stays in the files
 const sellerOk = (b: Building | undefined, cid: string, p: ProductId) => !!b && b.owner === cid && b.product === p && b.type !== 'store' && b.type !== 'rd';
 const buyerOk = (b: Building | undefined, cid: string, p: ProductId) => !!b && b.owner === cid && (b.type === 'store' ? true : b.type === 'factory' && (b.layout ?? []).some(x => x.m === 'import' && x.product === p));
 export function contractAction(s: GameState, cid: string, a: Action): Res {
@@ -335,3 +336,8 @@ export function forecast(s: GameState, cid: string): Forecast | { error: string 
     advisor: { name: adv.name, spec: adv.spec, skill: adv.skill, error: err },
   };
 }
+
+// ---- the economy's tunable values follow the config (shared/config.ts): these constants are copied from it now and after every change
+onConfig(() => {
+  FRIEND_DECAY = CFG.FRIEND_DECAY; FRIEND_RIVAL = CFG.FRIEND_RIVAL; CONTRACT_HISTORY = CFG.CONTRACT_HISTORY;
+});
