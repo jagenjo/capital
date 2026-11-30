@@ -329,7 +329,7 @@ export function tileQuality(s: TileCtx, idx: number): number | null {
   const w = s.world; if (!w || !QUALITY_NAME[w.tiles[idx]]) return null; const c = w.qual?.substr(idx * 2, 2); const base = !c ? 0.5 : +c / 99;
   return w.tiles[idx] === 'f' ? Math.max(0.05, base * (1 - POLLUTION_FERT_LOSS * tilePollution(s, idx))) : base; // smog from nearby cities blights farmland
 }
-const AREA_TERRAIN: Record<string, [AreaKind, string]> = { mine: ['deposits', 'e'], copper: ['deposits', 'c'], quarry: ['deposits', 'm'], rare: ['deposits', 'x'], phosmine: ['deposits', 'v'], oil: ['deposits', 'o'], forest: ['trees', 't'], farm: ['farmland', 'f'] };
+const AREA_TERRAIN: Record<string, [AreaKind, string]> = { mine: ['deposits', 'e'], copper: ['deposits', 'c'], quarry: ['deposits', 'm'], rare: ['deposits', 'x'], phosmine: ['deposits', 'v'], oil: ['deposits', 'o'], forest: ['trees', 't'], farm: ['farmland', 'fg'] };
 const areaCache = new WeakMap<object, Map<string, number>>();
 /** Extractive facilities (mines, wells, farms, logging camps) only profit from tiles of their square (5x5, farms 7x7) they have bought as expansions. */
 export const EXPAND_TYPES = ['mine', 'copper', 'quarry', 'rare', 'phosmine', 'oil', 'farm', 'forest'];
@@ -341,6 +341,7 @@ export function expansionIssue(s: TileCtx & { deposits?: Deposit[]; lots: Record
   if (!Number.isInteger(idx) || idx < 0 || idx >= w.tiles.length || Math.max(Math.abs(x - x0), Math.abs(y - y0)) > areaR(b.type)) return b.type === 'farm' ? 'Outside the 7×7 area' : 'Outside the 5×5 area';
   if (idx === b.idx || b.expand?.includes(idx)) return 'Already part of this facility';
   if (!TERRAIN_INFO[tt].price) return 'This terrain cannot be bought';
+  if (b.type === 'farm' && tt !== 'f' && tt !== 'g') return 'A farm can only expand over farmland and grassland';
   if (tt === 'm' && b.type !== 'quarry') return 'Only quarries can use mountains';
   if (railMap(s)?.on[idx]) return 'Railway tracks run over this tile';
   if (s.lots[lotKey(idx)]) return 'Somebody already owns this tile';
@@ -361,7 +362,8 @@ export function areaInfo(s: TileCtx & { deposits?: Deposit[] }, b: { type: strin
     const qw = (i: number) => { const q = tileQuality(s, i); return q == null ? 1 : 0.6 + 0.8 * q; }; // quality 0..1 -> x0.6..x1.4
     const exp = (b.expand ?? []).filter(i => spec[1].includes(tileOf(s, b.owner, i))); const owned = exp.length;
     const own = tileQuality(s, b.idx);
-    return { kind: spec[0], pop: 0, count: owned, max: avail, factor: qw(b.idx) * (1 + EXPAND_BONUS * exp.reduce((n, i) => n + qw(i), 0)), quality: own ?? undefined, qualityName: QUALITY_NAME[w.tiles[b.idx]] };
+    const grass = b.type === 'farm' && w.tiles[b.idx] === 'g' ? CFG.GRASS_FARM_YIELD : 1; // planted on grassland: poorer soil
+    return { kind: spec[0], pop: 0, count: owned, max: avail, factor: grass * qw(b.idx) * (1 + EXPAND_BONUS * exp.reduce((n, i) => n + qw(i) * (b.type === 'farm' && w.tiles[i] === 'g' ? CFG.GRASS_FARM_YIELD : 1), 0)), quality: own ?? undefined, qualityName: QUALITY_NAME[w.tiles[b.idx]] };
   }
   let pop = 0;
   for (let dy = -AREA_R; dy <= AREA_R; dy++) for (let dx = -AREA_R; dx <= AREA_R; dx++) {
@@ -679,6 +681,11 @@ export function efficiency(s: GameState, b: Building): number {
   const staff = b.type === 'factory' && b.layout ? 1 : staffFactor(b.workers, requiredWorkers(b));
   return staff * moraleFactor(s, b) * (0.6 + 0.4 * b.condition / 100) * (1 + mgrBonus(s, b).eff) * areaInfo(s, b).factor;
 }
+/** A farm may be planted on grassland when the tile touches (8 neighbours) one of the owner's farms or its expansion tiles; it then yields only GRASS_FARM_YIELD of farmland. */
+export function grassFarmOk(s: TileCtx, bs: { type: string; idx: number; owner: string; expand?: number[] }[], owner: string, idx: number): boolean {
+  const w = s.world; if (!w || tileOf(s, owner, idx) !== 'g') return false; const x = idx % w.w, y = Math.floor(idx / w.w);
+  return bs.some(b => b.type === 'farm' && b.owner === owner && [b.idx, ...(b.expand ?? [])].some(i => Math.abs((i % w.w) - x) <= 1 && Math.abs(Math.floor(i / w.w) - y) <= 1));
+}
 function seasonFactor(s: GameState, b: Building): number {
   if ((b.growUntil ?? -1) > s.turn) return 0; // just replanted: nothing to harvest yet
   let f = 1;
@@ -828,7 +835,7 @@ export function applyAction(s: GameState, cid: string, a: Action): Res {
       const def = BUILDINGS[a.btype]; if (!def) return err('Unknown building');
       if (!s.world || !Number.isInteger(a.idx) || a.idx < 0 || a.idx >= s.world.tiles.length) return err('Bad location');
       const t = tileOf(s, cid, a.idx); const cityId = nearestCity(s.cities, a.idx);
-      if (!def.terrain.includes(t)) return err(`${def.name} cannot be built on ${TERRAIN_INFO[t].name}`);
+      if (!def.terrain.includes(t) && !(a.btype === 'farm' && grassFarmOk(s, Object.values(s.buildings), cid, a.idx))) return err(a.btype === 'farm' && t === 'g' ? 'A farm on grassland must touch one of your own farms' : `${def.name} cannot be built on ${TERRAIN_INFO[t].name}`);
       if (railMap(s)?.on[a.idx]) return err('Railway tracks run over this tile');
       const k = lotKey(a.idx); const lot = s.lots[k];
       if (lot && lot.owner !== cid) return err('Lot is owned by someone else');
@@ -1200,6 +1207,7 @@ export function applyAction(s: GameState, cid: string, a: Action): Res {
     case 'proposeContract': case 'answerContract': case 'cancelContract': return contractAction(s, cid, a);
     case 'proposeDeal': case 'answerDeal': case 'cancelDeal': return dealAction(s, cid, a);
     case 'donate': return politicsAction(s, cid, a);
+    case 'setNotes': { const t = String((a as { text?: unknown }).text ?? '').slice(0, 20000); if (t.trim()) c.notes = t; else delete c.notes; return OK; }
     case 'lobby': case 'setLogo': case 'renameCompany': return hqAction(s, cid, a);
     case 'setCarrier': case 'buyTrucks': return logisticsAction(s, cid, a);
     case 'readMessages': { for (const m of s.messages ?? []) if (m.to === cid && m.from === a.from) m.seen = true; return OK; }

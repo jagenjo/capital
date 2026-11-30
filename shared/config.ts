@@ -99,6 +99,7 @@ P('RETOOL_FEE', 0.15, 'Retooling fee', 'Changing the good of a factory line cost
 P('RETOOL_MACHINES', 10, 'Machinery for another category', 'Industrial machinery a line needs when it switches to a good of another category (taken from your own stock first, else bought at the import price).', 0, 200, 1, 'units');
 P('RETOOL_MACHINES_HITECH', 15, 'Machinery for hi-tech goods', 'Extra machinery needed when the new good is hi-tech.', 0, 200, 1, 'units');
 P('RETOOL_MONTHS', 1, 'Line stopped while retooling', 'Months a line makes nothing after a change that needs machinery.', 0, 12, 1, 'months');
+P('GRASS_FARM_YIELD', 0.5, 'Farm on grassland: yield', 'A farm planted on grassland next to one of your own farms gives this share of what farmland gives (0.5 = half).', 0.1, 1, 0.05);
 G('Supplies and by-products');
 P('SUPPLY_FUEL', 0.05, 'Fuel per unit', 'Fuel a farm burns for every unit it produces.', 0, 1, 0.005);
 P('SUPPLY_FERTILIZER', 0.03, 'Fertilizer per unit', 'Fertilizer a crop farm spreads for every unit it produces.', 0, 1, 0.005);

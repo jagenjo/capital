@@ -50,7 +50,7 @@ function truckIcon(g: CanvasRenderingContext2D, x: number, y: number, col: strin
 
 type Kind = 'harbour' | 'ext' | 'bld' | 'line' | 'store';
 interface N { id: string; kind: Kind; label: string; sub: string; color: string; product?: ProductId; b?: Building; rank: number; x: number; y: number; missing: string[]; issues: string[] } // issues: what is wrong with the facility (as on its card in My buildings)
-interface E { from: string; to: string; product: ProductId; truck?: 'on' | 'fallback' } // truck: the buyer hauls it with its own trucks ('fallback': chosen, but last month it went by haulier)
+interface E { from: string; to: string; product: ProductId; truck?: 'on' | 'fallback'; lane?: number } // truck: the buyer hauls it with its own trucks ('fallback': chosen, but last month it went by haulier)
 const NW = 156, NH = 66, COLW = 280, ROWH = 80, PADX = 16, PADY = 16;
 
 function graph() {
@@ -98,6 +98,14 @@ function graph() {
   for (let it = 0; it < ns.length + 1; it++) { let ch = false; for (const e of edges) { const f = nodes.get(e.from)!, t = nodes.get(e.to)!; if (t.rank < f.rank + 1 && f.rank < ns.length) { t.rank = f.rank + 1; ch = true; } } if (!ch) break; }
   const cols = new Map<number, N[]>(); for (const n of ns) { if (!cols.has(n.rank)) cols.set(n.rank, []); cols.get(n.rank)!.push(n); }
   let rows = 1; for (const [r, list] of cols) { list.sort((a, b) => a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label)); list.forEach((n, i) => { n.x = PADX + r * COLW; n.y = PADY + i * ROWH; }); rows = Math.max(rows, list.length); }
+  /* a link that jumps over a column must not run through the boxes in between (it would look as if they were the source): it takes the free gap between two rows instead */
+  for (const e of edges) {
+    const f = nodes.get(e.from)!, t = nodes.get(e.to)!; if (t.rank - f.rank < 2) continue;
+    const mid = ns.filter(n => n.rank > f.rank && n.rank < t.rank), lo = Math.min(f.y, t.y) + NH / 2 - 6, hi = Math.max(f.y, t.y) + NH / 2 + 6;
+    if (!mid.some(n => n.y + NH + 4 > lo && n.y - 4 < hi)) continue;
+    const lanes = Array.from({ length: rows + 1 }, (_, k) => PADY + k * ROWH - (ROWH - NH) / 2).filter(y => !mid.some(n => n.y - 2 < y && n.y + NH + 2 > y));
+    const want = (f.y + t.y) / 2 + NH / 2; if (lanes.length) e.lane = lanes.sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0];
+  }
   return { ns, edges, nodes, w: PADX * 2 + (Math.max(0, ...[...cols.keys()]) ) * COLW + NW, h: PADY * 2 + rows * ROWH };
 }
 
@@ -119,9 +127,11 @@ export function chainScreen(): HTMLElement {
       if ((pass === 1) !== !!hot(e)) continue; const f = gr.nodes.get(e.from)!, t = gr.nodes.get(e.to)!;
       const x1 = f.x + NW, y1 = f.y + NH / 2, x2 = t.x, y2 = t.y + NH / 2, dx = Math.max(40, Math.abs(x2 - x1) / 2);
       g.strokeStyle = pcol(e.product); g.globalAlpha = hov && !hot(e) ? 0.15 : 0.9; g.lineWidth = hot(e) ? 3 : 2;
-      g.beginPath(); g.moveTo(x1, y1); g.bezierCurveTo(x1 + dx, y1, x2 - dx, y2, x2, y2); g.stroke();
+      g.beginPath(); g.moveTo(x1, y1);
+      if (e.lane != null) { const a = x1 + 36, b2 = x2 - 36; g.bezierCurveTo(x1 + 24, y1, a - 24, e.lane, a, e.lane); g.lineTo(b2, e.lane); g.bezierCurveTo(b2 + 24, e.lane, x2 - 24, y2, x2, y2); } else g.bezierCurveTo(x1 + dx, y1, x2 - dx, y2, x2, y2);
+      g.stroke();
       g.fillStyle = g.strokeStyle; g.beginPath(); g.moveTo(x2, y2); g.lineTo(x2 - 9, y2 - 5); g.lineTo(x2 - 9, y2 + 5); g.fill();
-      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2; g.font = '10px system-ui'; g.textAlign = 'left'; g.textBaseline = 'middle'; const inf = infos.get(e);
+      const mx = (x1 + x2) / 2, my = e.lane ?? (y1 + y2) / 2; g.font = '10px system-ui'; g.textAlign = 'left'; g.textBaseline = 'middle'; const inf = infos.get(e);
       const label = PRODUCTS[e.product].name + (inf ? ' ' + money2(inf.unit + inf.tr) : ''), sfx = inf && inf.share >= HAUL_WARN ? ' · ' + Math.round(inf.share * 100) + '% haul' : '';
       const tw = g.measureText(label).width; g.font = 'bold 10px system-ui'; const sw = sfx ? g.measureText(sfx.slice(3)).width : 0; g.font = '10px system-ui'; const tk = e.truck ? 22 : 0; // room for the truck icon left of the label
       const x0 = mx - tw / 2, bw = Math.max(tw, sw) + 6 + tk, bh = sfx ? 26 : 14, top = sfx ? my - 13 : my - 7; // the haul share goes on a second line

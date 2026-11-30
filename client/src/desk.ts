@@ -35,7 +35,19 @@ export function deskScreen(): HTMLElement {
   return h('div', { class: 'col', style: 'gap:12px' },
     h('div', { class: 'grid2' }, decisionsPanel(), forecastPanel()),
     h('div', { class: 'grid2' }, ordersPanel(), contractsPanel()),
-    dealsPanel());
+    dealsPanel(), notesPanel());
+}
+
+// ---------------------------------------------------------------- scratchpad
+let notesTimer = 0;
+/** The player's scratchpad: free text saved with the company (shortly after typing stops; it does not redraw the screen). */
+function notesPanel(): HTMLElement {
+  const v = S.view!; const status = h('span', { class: 'muted small' }, 'Saved with your company');
+  const ta = h('textarea', { class: 'notes', rows: '9', maxlength: '20000', placeholder: 'Write anything here: plans, prices to try, who to ask for a loan, what to build next…', spellcheck: 'false' }) as HTMLTextAreaElement; ta.value = v.me.notes ?? '';
+  const save = async () => { try { const r = await api.action(S.gameId, S.token, { type: 'setNotes', text: ta.value }); S.view!.me.notes = ta.value || undefined; void r; status.textContent = 'Saved ' + new Date().toLocaleTimeString(); } catch (e: any) { status.textContent = 'Not saved: ' + e.message; } };
+  ta.addEventListener('input', () => { status.textContent = 'Typing…'; clearTimeout(notesTimer); notesTimer = window.setTimeout(save, 900); });
+  ta.addEventListener('blur', () => { if (notesTimer) { clearTimeout(notesTimer); notesTimer = 0; void save(); } });
+  return h('div', { class: 'panel col', style: 'gap:6px' }, h('div', { class: 'row', style: 'gap:10px;align-items:baseline' }, h('h2', { style: 'margin:0' }, 'Scratchpad'), status), ta);
 }
 
 // ---------------------------------------------------------------- decisions

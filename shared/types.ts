@@ -176,6 +176,7 @@ export interface Company {
   friend?: Record<string, number>; // AI only: friendliness towards each other company, -100 (hostile) to 100 (allied)
   starter?: ProductId; // the chain a human company started with (see STARTER_CHAINS)
   logo?: Logo; // designed at the company HQ
+  notes?: string; // the player's scratchpad on the Desk
   renamedTurn?: number; // last time the company changed its name (at the HQ)
   lobbied?: Record<number, number>; // city id -> turn of the last lobbying at that town hall
   mergedInto?: string; // set when a company holding more than half of its shares took it over
@@ -270,6 +271,7 @@ export type Action =
   | { type: 'donate'; city: number; candidate: string; amount: number }
   | { type: 'lobby'; city: number; goal: LobbyGoal; amount: number }
   | { type: 'setLogo'; logo: Logo | null }
+  | { type: 'setNotes'; text: string }
   | { type: 'setCarrier'; id: string; product: ProductId; carrier: Carrier }
   | { type: 'buyTrucks'; id: string; kind: 'truck' | 'reefer'; n: number; from?: string } // from: 'own' (your factories), 'shop:<building>#<slot>', 'used:<offer id>'; n < 0 sells
   | { type: 'renameCompany'; name: string }

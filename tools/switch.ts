@@ -1,5 +1,5 @@
 // Changing what a farm or a factory line makes: replanting, machinery, months without output (tools/switch.ts).
-import { createGame, addCompany, applyAction, processTurn, DEFAULT_SETTINGS, changeQuote } from '../shared/engine.js';
+import { createGame, addCompany, applyAction, processTurn, DEFAULT_SETTINGS, changeQuote, areaInfo, expansionIssue } from '../shared/engine.js';
 const s = createGame({ ...DEFAULT_SETTINGS, seed: 11, aiCompanies: 0, startCash: 50_000_000, targetNetWorth: 0, events: false, starter: false } as any);
 const c = addCompany(s, { name: 'Agro', playerId: 'a' }); const T = s.world!.tiles; const A = (a: any) => applyAction(s, c.id, a) as any;
 const f = [...T].findIndex(x => x === 'f'), g = [...T].map((x, i) => x === 'g' ? i : -1).filter(i => i >= 0)[300];
@@ -24,5 +24,18 @@ const ex = fac.layout!.findIndex(x => x.m === 'export'); const keep = fac.layout
 const c2 = c.cash; const qm = changeQuote({ market: s.market, buildings: Object.values(s.buildings) }, fac, 'dairy', 1, 'furniture'); console.log('own machinery in stock 7:', JSON.stringify(qm));
 console.log('line to dairy:', JSON.stringify(A({ type: 'setCell', id: fac.id, cell: line, product: 'dairy' })), '| paid', Math.round(c2 - c.cash), '| machinery left in the cell', fac.layout![ex].stock!.qty); void keep;
 // a new farm is planted when built
-const cashB = c.cash; const nf = A({ type: 'build', idx: [...T].map((x, i) => x === 'f' && !s.lots[String(i)] ? i : -1).filter(i => i >= 0)[40], btype: 'farm', product: 'fruits' }); const NF = s.buildings[nf.info];
+const cashB = c.cash; const nf = A({ type: 'build', idx: [...T].map((x, i) => x === 'f' && !s.lots[String(i)] && new Set([-1, 0, 1].flatMap(dy => [-1, 0, 1].map(dx => T[i + dy * s.world!.w + dx]))).size >= 4 ? i : -1).filter(i => i >= 0)[0], btype: 'farm', product: 'fruits' }); const NF = s.buildings[nf.info];
 console.log('new fruit farm:', JSON.stringify(nf), '| building', NF.building, '| growUntil', NF.growUntil, 'turn', s.turn, '| planting booked as purchases', Math.round(NF.report.purchases), '| cash paid', Math.round(cashB - c.cash));
+// a farm on grassland next to one of your own farms yields half
+const near = (i: number, j: number) => Math.abs((i % s.world!.w) - (j % s.world!.w)) <= 1 && Math.abs(Math.floor(i / s.world!.w) - Math.floor(j / s.world!.w)) <= 1;
+const gTile = (cond: (i: number) => boolean) => [...T].map((x, i) => x === 'g' && !s.lots[String(i)] && cond(i) ? i : -1).find(i => i >= 0)!;
+const far = gTile(i => !Object.values(s.buildings).some(b => b.type === 'farm' && near(b.idx, i)));
+console.log('grass far from any farm:', JSON.stringify(A({ type: 'build', idx: far, btype: 'farm', product: 'grain' })));
+const g1 = [...T].map((x, i) => x === 'g' && !s.lots[String(i)] && near(i, farm.idx) ? i : -1).find(i => i >= 0);
+console.log('grass next to my farm (tile', g1, '):', g1 == null ? 'none exists here' : JSON.stringify(A({ type: 'build', idx: g1, btype: 'farm', product: 'grain' })));
+const gf = s.buildings['b166']; const ff = s.buildings['b165']; console.log('area factor grass farm', areaInfo(s as any, gf).factor.toFixed(3), '(fertility', (areaInfo(s as any, gf).quality ?? 0).toFixed(2) + ') | farmland farm', areaInfo(s as any, ff).factor.toFixed(3), '(fertility', (areaInfo(s as any, ff).quality ?? 0).toFixed(2) + ')');
+// a farm expands over farmland and grassland only
+const fm = s.buildings[A({ type: 'build', idx: [...T].map((x, i) => x === 'f' && !s.lots[String(i)] && new Set([-1, 0, 1].flatMap(dy => [-1, 0, 1].map(dx => T[i + dy * s.world!.w + dx]))).size >= 4 ? i : -1).filter(i => i >= 0)[0], btype: 'farm', product: 'grain' }).info]; fm.building = 0;
+const w = s.world!.w; const res: Record<string, string> = {};
+for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const i = fm.idx + dy * w + dx; if (i === fm.idx) continue; res[T[i]] ??= String(expansionIssue(s as any, fm, i)); }
+console.log('expansion check by terrain next to the farm:', JSON.stringify(res));

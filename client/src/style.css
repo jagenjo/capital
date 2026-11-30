@@ -295,3 +295,4 @@ button.srcpick.nosrc { color: #8a1d12; font-weight: bold; }
 .srcpanel .r { text-align: right; } .srcpanel .b { font-weight: bold; }
 .srcpanel .srcgroup td { background: #d8d2bd; font-weight: bold; padding: 3px 8px; }
 .srcpanel .srcrow { cursor: pointer; } .srcpanel .srcrow:hover { background: #cfe0f5; } .srcpanel .srcrow.cur { background: #e6dca0; }
+.notes { width:100%; box-sizing:border-box; resize:vertical; min-height:120px; font:13px/1.45 ui-monospace,Menlo,Consolas,monospace; background:#fffdf0; border:2px solid; border-color:var(--lo) var(--hi) var(--hi) var(--lo); padding:8px; }
