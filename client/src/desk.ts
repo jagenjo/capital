@@ -4,7 +4,7 @@ import { dealsPanel } from './deals.js';
 import { goodsPick } from './goodspicker.js';
 import { PRODUCTS, PRODUCT_LIST, type ProductId } from '../../shared/data.js';
 import type { Contract, Building, Card } from '../../shared/types.js';
-import { h, money, money2, num, cls, toast } from './util.js';
+import { h, cashIn, money, money2, num, cls, toast } from './util.js';
 import { S, act, companyOf } from './state.js';
 import { api } from './api.js';
 import { forecastSkill, forecastError } from '../../shared/desk.js';
@@ -25,7 +25,7 @@ export async function runForecast() {
 /** Sealed bid: an extra amount offered on top of the price, used when several companies order the same thing this month. */
 export const bid = { value: 0 };
 export function bidInput(): HTMLElement {
-  const inp = h('input', { type: 'number', min: 0, step: 1000, value: bid.value, style: 'width:100px', onchange: (e: Event) => { bid.value = Math.max(0, Math.round(+(e.target as HTMLInputElement).value || 0)); } });
+  const inp = cashIn({ min: 0, step: 1000, value: bid.value, style: 'width:100px', onchange: (e: Event) => { bid.value = Math.max(0, Math.round(+(e.target as HTMLInputElement).value || 0)); } });
   return h('span', { class: 'row', style: 'gap:4px;flex-wrap:nowrap', title: 'Your order is carried out when the month is played. If rivals order the same thing, the highest bid wins (bids are secret). You only pay the bid if you win.' }, 'Sealed bid +$', inp);
 }
 /** After an action: tell the player when it became an order instead of happening at once. */
@@ -200,7 +200,7 @@ function draftOverlay(): HTMLElement {
   const v = S.view!; const me = v.me.id; const others = v.companies.filter(c => c.id !== me && !c.bankrupt);
   const mp = (p: ProductId) => PRODUCTS[p].basePrice * v.market[p].idx;
   const sell = form.role === 'sell'; const list = sell ? sellers(form.product) : receivers(form.product);
-  const num0 = (k: 'qty' | 'price' | 'months' | 'penalty', step: number, w: number) => h('input', { class: 'cfield', type: 'number', min: 0, step, value: form[k], style: `width:${w}px`,
+  const num0 = (k: 'qty' | 'price' | 'months' | 'penalty', step: number, w: number) => (k === 'price' || k === 'penalty' ? cashIn : (a: Record<string, any>) => h('input', { type: 'number', ...a }))({ class: 'cfield', min: 0, step, value: form[k], style: `width:${w}px`,
     oninput: (e: Event) => { form[k] = +(e.target as HTMLInputElement).value || 0; }, onchange: () => S.render() });
   const sel = (opts: [string, string][], cur: string, on: (x: string) => void) => h('select', { class: 'cfield', onchange: (e: Event) => { on((e.target as HTMLSelectElement).value); S.render(); } }, opts.map(([id, label]) => h('option', { value: id, selected: id === cur }, label)));
   const roleSel = (mine: boolean) => sel([['sell', 'the Seller'], ['buy', 'the Buyer']], mine === sell ? 'sell' : 'buy', x => { form.role = (mine ? x : x === 'sell' ? 'buy' : 'sell') as 'sell' | 'buy'; });

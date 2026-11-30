@@ -1,6 +1,6 @@
 // Questions inside the game: a panel in the game's own style instead of the browser's confirm() / prompt() boxes.
 // `ask` resolves to true (the main button) or false (Cancel, Escape, a click outside); `askText` to what was typed, or null.
-import { h } from './util.js';
+import { h, cash } from './util.js';
 import { tr } from './i18n.js';
 
 export interface AskOpts {
@@ -38,11 +38,11 @@ export function ask(o: AskOpts): Promise<boolean> {
   }, false);
 }
 
-export interface AskTextOpts { title: string; label?: string; text?: string; value?: string; ok?: string; number?: boolean; min?: number; max?: number; step?: number; maxlength?: number }
+export interface AskTextOpts { money?: boolean; title: string; label?: string; text?: string; value?: string; ok?: string; number?: boolean; min?: number; max?: number; step?: number; maxlength?: number }
 /** Asks for a line of text (or a number). */
 export function askText(o: AskTextOpts): Promise<string | null> {
   return open<string | null>(done => {
-    const inp = h('input', { type: o.number ? 'number' : 'text', value: o.value ?? '', style: 'width:100%;box-sizing:border-box', ...(o.number ? { min: o.min, max: o.max, step: o.step ?? 1 } : { maxlength: o.maxlength ?? 60 }) }) as HTMLInputElement;
+    const inp = (o.money ? cash : <T,>(x: T) => x)(h('input', { type: o.number ? 'number' : 'text', value: o.value ?? '', style: 'width:100%;box-sizing:border-box', ...(o.number ? { min: o.min, max: o.max, step: o.step ?? 1 } : { maxlength: o.maxlength ?? 60 }) }) as HTMLInputElement);
     const go = () => { const v = inp.value.trim(); done(v === '' ? null : v); };
     return { focus: inp, confirm: go, body: [
       h('div', { class: 'deptname' }, tr(o.title)), ...(o.text ? [h('div', null, tr(o.text))] : []),

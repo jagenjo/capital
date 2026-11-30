@@ -2,7 +2,7 @@
 import { ask } from './dialog.js';
 import type { Building, City, Logo, LobbyGoal } from '../../shared/types.js';
 import { LOBBY_GOALS, LOBBY_MIN, LOBBY_MAX_SHIFT, LOBBY_SCANDAL, RENAME_COST, RENAME_EVERY, RENAME_BRAND, HQ_IMAGE, defaultLogo, lobbyShift, hqOf, initials } from '../../shared/hq.js';
-import { h, money, toast } from './util.js';
+import { h, cashIn, money, toast } from './util.js';
 import { S, act } from './state.js';
 import { logoEl } from './logo.js';
 import { interests } from './politics.js';
@@ -51,7 +51,7 @@ export function lobbyBox(city: City): HTMLElement {
   if (!hq) return box(h('div', { class: 'note' }, 'Build a company HQ (downtown or suburb) to lobby town halls: pay to push the mayor towards lower taxes, investing in your sector, growing the city or new infrastructure.'));
   if (hq.building) return box(h('div', { class: 'note' }, 'Your HQ is under construction: you can lobby once it opens.'));
   const done = v.me.lobbied?.[city.id] === v.turn; const home = hq.city === city.id; const d = lobbyShift(lobbyAmt.v, home);
-  const amt = h('input', { type: 'number', min: LOBBY_MIN, step: 10000, value: lobbyAmt.v, style: 'width:120px' }) as HTMLInputElement;
+  const amt = cashIn({ min: LOBBY_MIN, step: 10000, value: lobbyAmt.v, style: 'width:120px' }) as HTMLInputElement;
   amt.addEventListener('change', () => { lobbyAmt.v = Math.max(LOBBY_MIN, +amt.value || LOBBY_MIN); S.render(); });
   const cur = (g: LobbyGoal) => g === 'taxes' ? (m.tax > 0 ? 'wants to raise them' : m.tax < 0 ? 'wants to cut them' : 'neutral') + ' (' + m.tax.toFixed(2) + ')' : 'interest ' + Math.round((m as unknown as Record<string, number>)[g] * 100) + '%';
   return box(

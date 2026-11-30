@@ -16,6 +16,19 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: Record<
   return el;
 }
 const sym = () => cur === 'EUR' ? '€' : '$', fx = (v: number) => cur === 'EUR' ? v * RATE : v;
+/** An amount typed in the display currency: the field shows money converted (EUR) while its .value stays in the game's own currency, so the code that reads it needs no change. */
+export const toBase = (v: number) => cur === 'EUR' ? v / RATE : v;
+export function cash<T extends HTMLInputElement>(el: T): T {
+  if (cur !== 'EUR') return el;
+  const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!; const raw = () => d.get!.call(el) as string, put = (x: string) => d.set!.call(el, x);
+  const show = (n: number) => String(Math.round(fx(n) * 100) / 100); const first = raw(); if (first !== '' && isFinite(+first)) put(show(+first));
+  for (const k of ['min', 'max']) { const a = el.getAttribute(k); if (a != null && isFinite(+a)) el.setAttribute(k, String(Math.round(fx(+a) * 100) / 100)); }
+  Object.defineProperty(el, 'value', { configurable: true, get: () => { const v = raw(); return v === '' || !isFinite(+v) ? v : String(Math.round(toBase(+v) * 1e4) / 1e4); }, set: (x: string) => put(x === '' || !isFinite(+x) ? '' : show(+x)) });
+  return el;
+}
+/** A number field for money (see cash). */
+export const cashIn = (attrs: Record<string, any>) => cash(h('input', { type: 'number', ...attrs }));
+export const curSym = () => sym();
 export const money = (v: number) => (v < 0 ? '-' : '') + sym() + Math.abs(Math.round(fx(v))).toLocaleString('en-US');
 export const money2 = (v: number) => (v < 0 ? '-' : '') + sym() + Math.abs(fx(v)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const num = (v: number, dp = 0) => v.toLocaleString('en-US', { maximumFractionDigits: dp, minimumFractionDigits: dp });

@@ -6,7 +6,7 @@ import { logoEl } from './logo.js';
 import { productCard, offersOf } from './prodcard.js';
 import { PRODUCT_LIST, PRODUCTS, BUILDINGS, defOf, LENDERS, CATEGORIES, CATEGORY_NAME, type Category, type Lender, type ProductId } from '../../shared/data.js';
 import { requiredWorkers, layoutIssues, harbourStocks, worldPrice, worldVolume, WORLD_DROP, loanOffer, loanDue, collateralValue, pledgedTo, MAX_LOANS, buildingResult } from '../../shared/engine.js';
-import { h, money, money2, num, asset, cls, crisp, toast } from './util.js';
+import { h, curSym, cashIn, money, money2, num, asset, cls, crisp, toast } from './util.js';
 import { S, act, companyOf } from './state.js';
 import { focusTile } from './worldmap.js';
 import { dealForm } from './deals.js';
@@ -272,7 +272,7 @@ function obligationsPanel(): HTMLElement {
           [LOAN_DEFAULT],
         ],
         foot: h('span', null, 'Still owed: ', h('b', null, money(L.principal)), ' · due this month: ', h('b', null, money(due[k].interest + due[k].principal)), ' (interest ' + money(due[k].interest) + (due[k].principal ? ' + principal ' + money(due[k].principal) : '') + ')', L.late ? h('span', { class: 'bad' }, ' · ' + L.late + '/3 payments missed') : null),
-        actions: [h('button', { onclick: () => act({ type: 'repayLoan', id: L.id, amount: L.principal }) }, 'Repay all'), h('button', { onclick: () => { askText({ title: 'Repay part of the loan', label: 'How much to repay now? (at most ' + money(L.principal) + ')', value: String(Math.min(L.principal, Math.max(0, Math.floor(me.cash)))), number: true, min: 0, max: L.principal, step: 1000, ok: 'Repay' }).then(x => { if (x) act({ type: 'repayLoan', id: L.id, amount: +x }); }); } }, 'Repay part…')] }) }; });
+        actions: [h('button', { onclick: () => act({ type: 'repayLoan', id: L.id, amount: L.principal }) }, 'Repay all'), h('button', { onclick: () => { askText({ title: 'Repay part of the loan', label: 'How much to repay now? (at most ' + money(L.principal) + ')', value: String(Math.min(L.principal, Math.max(0, Math.floor(me.cash)))), number: true, money: true, min: 0, max: L.principal, step: 1000, ok: 'Repay' }).then(x => { if (x) act({ type: 'repayLoan', id: L.id, amount: +x }); }); } }, 'Repay part…')] }) }; });
   return h('div', { class: 'panel' }, h('h2', null, 'Your obligations'),
     loans.length ? h('div', { class: 'note' }, 'Due at the end of this turn: ', h('b', null, money(tot)), ' (interest + principal). Missing a payment costs a 3% fee; after 3 misses in a row the lender seizes the pledged facilities (60% of their value) and restructures the rest at double interest.') : null,
     contractFolder(items, 'You owe nothing. Pick a credit offer below to borrow.'));
@@ -300,7 +300,7 @@ function offerTerms(l: Lender) {
 function loanDraft(l: Lender): HTMLElement {
   const v = S.view!; const me = v.me; const o = offerTerms(l); const f = o.f;
   const close = () => { loanOpen = null; S.render(); };
-  const amount = h('input', { class: 'cfield', type: 'number', value: f.amount, step: 10000, min: l.min, max: o.max, style: 'width:110px', oninput: (e: Event) => { f.amount = +(e.target as HTMLInputElement).value; }, onchange: () => S.render() });
+  const amount = cashIn({ class: 'cfield', value: f.amount, step: 10000, min: l.min, max: o.max, style: 'width:110px', oninput: (e: Event) => { f.amount = +(e.target as HTMLInputElement).value; }, onchange: () => S.render() });
   const term = h('select', { class: 'cfield', onchange: (e: Event) => { f.term = +(e.target as HTMLSelectElement).value; S.render(); } }, l.terms.map(m => h('option', { value: m, selected: m === f.term }, String(m))));
   const col: Kid[] = l.collateral === 'none' ? ['The Lender accepts no collateral.'] : !o.myB.length ? [l.collateral === 'required' ? 'Collateral is required, but you have no free facilities to pledge.' : 'No collateral is pledged (you have no free facilities).']
     : [l.collateral === 'required' ? 'The Borrower pledges as collateral (required):' : 'The Borrower may pledge facilities as collateral, for more credit and a lower rate:',
@@ -310,7 +310,7 @@ function loanDraft(l: Lender): HTMLElement {
     me: { name: me.name, seed: me.id, signed: false, role: 'the Borrower' }, other: { name: l.name, seed: 'lender:' + l.id, signed: true, role: 'the Lender' },
     intro: [h('div', { class: 'cfoot' }, l.blurb)],
     clauses: [
-      ['The Lender lends the Borrower $', amount, ' (available now: ', h('b', null, o.max >= l.min ? money(o.max) : 'nothing'), ', minimum ' + money(l.min) + ').'],
+      ['The Lender lends the Borrower ' + curSym(), amount, ' (available now: ', h('b', null, o.max >= l.min ? money(o.max) : 'nothing'), ', minimum ' + money(l.min) + ').'],
       repayText(l.type, o.per, f.amount, f.term),
       ['Interest: ', h('b', { class: o.secured ? 'good' : '' }, pctm(o.rate) + (o.secured ? ' (secured)' : '')), ' on the amount still owed.'],
       ['This agreement runs for ', term, ' months.'],

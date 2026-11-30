@@ -84,7 +84,11 @@ function newCompanyForm(): HTMLElement {
   const go = async () => { try { const r = await api.restart(S.gameId, S.token, name.value); S.view = r.view; S.tab = 'map'; S.sel = null; S.buildingId = null; toast('A new company starts from scratch', 'ok'); await refresh(false); S.render(); } catch (e: any) { toast(e.message, 'err'); } };
   return h('span', { class: 'row', style: 'display:inline-flex;gap:6px;align-items:center' }, name, h('button', { class: 'primary', onclick: go }, 'Start a new company'));
 }
-async function refresh(first: boolean) {
+/** What changes the top bar or the whole game state (a month played, a pause, someone ready): when only other things differ, the screen is left alone. */
+const viewSig = (v: NonNullable<typeof S.view>) => [v.turn, v.paused, v.finished, v.status, v.companies.map(c => (c.ready ? 'r' : '') + (c.bankrupt ? 'b' : '')).join(',')].join('|');
+let shownSig = '';
+/** `force`: draw the fresh data now (used when the player changes tab). Otherwise the page is only redrawn when the month changes or the players' readiness changes, and never under an open contract, panel or text field: the data is still kept up to date behind it. */
+async function refresh(first: boolean, force = false) {
   const v = await api.view(S.gameId, S.token);
   S.offset = v.serverNow - Date.now();
   if (!S.world || S.world.id !== v.worldId || S.world.rev !== v.worldRev) { const w = await api.world(S.gameId, S.token); S.world = { ...w, img: makeWorldImage(w.w, w.h, w.tiles, w.rails), res: findResources(w.tiles) }; }
@@ -100,7 +104,8 @@ async function refresh(first: boolean) {
   const oldUnread = S.view ? unreadCount() : 0; S.view = v; lastTurn = v.turn;
   if (!first && unreadCount() > oldUnread) toast('New message received', 'ok');
   if (changed) { toast(`A new month begins: ${v.date}`, 'ok'); showTurnSummary(v); }
-  if (!typing) render(); else updateTop();
+  const sig = viewSig(v); const overlay = !!document.querySelector('.coverlay, .dlgmodal, .modal, .srcpanel, .gpanel');
+  if (first || changed || (force && !typing) || (sig !== shownSig && !typing && !overlay)) { render(); shownSig = sig; } else updateTop();
   saveMapState();
 }
 
@@ -124,7 +129,7 @@ function render() {
     waitingTurn() ? h('div', { class: 'stat waiting' }, h('b', null, icon('clock'), 'Waiting turn to end…'), h('small', null, 'the turn is being played')) : h('div', { class: 'stat' }, h('b', { id: 'countdown' }, countdown()), h('small', null, v.paused ? 'paused' : 'next auto-turn')),
     h('div', { class: 'stat' }, h('b', null, `${v.companies.filter(c => !c.isAI && c.ready).length}/${v.companies.filter(c => !c.isAI && !c.bankrupt).length}`), h('small', null, icon('personnel'), 'players ready')),
     h('span', { class: 'grow' }), h('button', { title: me.staff?.some(x => x.kind === 'advisor') ? 'Your advisor plays the coming month on a copy of the game to see what would happen' : 'Forecasts are prepared by an advisor: hire one in the Personnel tab', disabled: v.finished || !me.staff?.some(x => x.kind === 'advisor'), onclick: () => { S.tab = 'desk'; runForecast(); } }, icon('analytics'), 'Forecast'), readyBtn, h('button', { onclick: lobby }, icon('leave'), 'Leave'));
-  const tabs = h('div', { class: 'nav' }, TABS.map(([k, label]) => h('button', { class: S.tab === k ? 'active' : '', onclick: () => { S.tab = k; render(); } }, icon(k), label, k === 'rankings' && unreadCount() > 0 ? h('span', { class: 'badge', title: 'Unread messages from competitors' }, '✉ ' + unreadCount()) : k === 'desk' && deskCount() > 0 ? h('span', { class: 'badge' }, String(deskCount())) : null)));
+  const tabs = h('div', { class: 'nav' }, TABS.map(([k, label]) => h('button', { class: S.tab === k ? 'active' : '', onclick: () => { S.tab = k; render(); refresh(false, true).catch(() => {}); } }, icon(k), label, k === 'rankings' && unreadCount() > 0 ? h('span', { class: 'badge', title: 'Unread messages from competitors' }, '✉ ' + unreadCount()) : k === 'desk' && deskCount() > 0 ? h('span', { class: 'badge' }, String(deskCount())) : null)));
   const banner = v.finished ? h('div', { class: 'banner end' }, `🏁 Game over — ${v.endReason ?? ''} Winner: `, h('b', null, v.companies.find(c => c.id === v.winner)?.name ?? '—'))
     : me.mergedInto ? h('div', { class: 'banner' }, `${v.companies.find(c => c.id === me.mergedInto)?.name ?? 'A rival'} bought more than half of your shares and took over your company. `, newCompanyForm()) : me.bankrupt ? h('div', { class: 'banner' }, 'Your company went bankrupt. ', newCompanyForm()) : null;
   const body = ({ desk: deskScreen, map: mapScreen, buildings: buildingsScreen, chain: chainScreen, market: marketHub, finance: financeScreen, analytics: analyticsScreen, stocks: stocksScreen, personnel: personnelScreen, realestate: realEstateScreen, marketing: marketingScreen, rankings: rankingsScreen, news: newsScreen, encyclopedia: encyclopediaScreen, settings: settingsScreen } as Record<string, () => HTMLElement>)[S.tab]();

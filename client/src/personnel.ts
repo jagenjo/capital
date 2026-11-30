@@ -4,7 +4,7 @@ import { personImg } from './prodimg.js';
 import { MAX_STAFF, MAX_SCIENTISTS_PER_LAB, PERSON_NAME, ADVISOR_SPECS, OFFER_WINDOW } from '../../shared/engine.js';
 import { BUILDINGS, ASPECTS, type Aspect } from '../../shared/data.js';
 import type { Person } from '../../shared/types.js';
-import { h, money, asset } from './util.js';
+import { h, cashIn, money, asset } from './util.js';
 import { S, act, companyOf } from './state.js';
 
 const bar = (v: number) => h('span', { class: 'statbar', title: v + '/10' }, h('i', { style: `width:${v * 10}%` }));
@@ -35,7 +35,7 @@ function contractLine(p: Cand): HTMLElement {
   return h('div', { class: 'small ' + (soon ? 'bad' : 'muted') }, `Contract ends in ${l} month${l === 1 ? '' : 's'} (turn ${p.contractEnd})` + (soon ? ' — it renews at the same salary unless a rival outbids you; make a renewal offer to keep them from being poached.' : ''));
 }
 function bidBox(p: Cand, label = 'Make offer'): HTMLElement {
-  const inp = h('input', { type: 'number', step: 50, value: p.myBid ?? (label === 'Offer' ? p.salary + 250 : p.salary), style: 'width:84px' });
+  const inp = cashIn({ step: 50, value: p.myBid ?? (label === 'Offer' ? p.salary + 250 : p.salary), style: 'width:84px' });
   return h('div', { class: 'col', style: 'gap:3px;align-items:flex-end' },
     h('div', { class: 'row', style: 'gap:3px;flex-wrap:nowrap' }, inp, h('button', { class: 'primary', onclick: () => act({ type: 'bid', id: p.id, salary: +inp.value }) }, p.myBid ? 'Update offer' : label)),
     p.myBid ? h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'good small' }, 'Your offer ' + money(p.myBid)), h('button', { class: 'mini', onclick: () => act({ type: 'withdrawBid', id: p.id }) }, 'Withdraw')) : null);

@@ -40,7 +40,7 @@ function consolePanel(): HTMLElement {
     h('div', { class: 'row' }, input, h('button', { onclick: run }, 'Run')));
 }
 export function settingsScreen(): HTMLElement {
-  return h('div', { class: 'col', style: 'gap:12px' }, settingsPanel(), consolePanel(), suggestionPanel());
+  return h('div', { class: 'col', style: 'gap:12px' }, settingsPanel(), consolePanel(), suggestionPanel(), h('div', { class: 'muted small', title: 'The version of the game this page is running. If it is old after an update, reload with Ctrl+Shift+R.' }, 'Client build ' + __BUILD__));
 }
 function settingsPanel(): HTMLElement {
   return h('div', { class: 'panel col', style: 'max-width:640px' },

@@ -138,7 +138,7 @@ canvas.chart { image-rendering:auto; }
 .coverlay { position:fixed; inset:0; background:rgba(15,15,20,.62); z-index:1000; display:flex; align-items:center; justify-content:center; padding:20px; }
 .coverlay.in { animation: cfade .18s ease-out; } .coverlay.in .cmodal { animation: crise .22s ease-out; }
 .cmodal { position:relative; width:min(640px, 94vw); max-height:92vh; overflow:auto; }
-.cmodal .contract.modal { font-size:14px; padding:26px 34px 18px; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+.cmodal .contract.modal { position:relative; inset:auto; display:block; z-index:auto; background:#fffdf3; font-size:14px; padding:26px 34px 18px; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
 .cmodal .contract.modal .sig { height:58px; }
 .cclose { position:absolute; top:8px; right:8px; z-index:2; border:none; background:transparent; font-size:16px; cursor:pointer; color:#777; }
 @keyframes cfade { from { opacity:0; } } @keyframes crise { from { transform: translateY(30px) scale(.92) rotateX(10deg); opacity:.3; } }
@@ -296,3 +296,11 @@ button.srcpick.nosrc { color: #8a1d12; font-weight: bold; }
 .srcpanel .srcgroup td { background: #d8d2bd; font-weight: bold; padding: 3px 8px; }
 .srcpanel .srcrow { cursor: pointer; } .srcpanel .srcrow:hover { background: #cfe0f5; } .srcpanel .srcrow.cur { background: #e6dca0; }
 .notes { width:100%; box-sizing:border-box; resize:vertical; min-height:120px; font:13px/1.45 ui-monospace,Menlo,Consolas,monospace; background:#fffdf0; border:2px solid; border-color:var(--lo) var(--hi) var(--hi) var(--lo); padding:8px; }
+/* factory Production table: the product (with its XP and months) gets the room, Lines and Robots the narrow right column */
+.fgrid.prodgrid { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
+.prodgrid .gpick { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.prodgrid .fld { min-width: 0; }
+/* stock as squares (client/src/building.ts stockSquares) */
+.stocksq { display: flex; gap: 2px; max-width: 100%; }
+.stocksq span { flex: 1 1 0; min-width: 0; max-width: 11px; height: 10px; background: #d4d0c0; border: 1px solid #b0ab98; box-sizing: border-box; }
+.stocksq span[style] { border-color: rgba(0,0,0,.35); }

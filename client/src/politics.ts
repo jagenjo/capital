@@ -2,7 +2,7 @@
 import { interestText, monthsToElection, MIN_DONATION, TERM } from '../../shared/politics.js';
 import { buildTaxRate } from '../../shared/engine.js';
 import type { City, Politician } from '../../shared/types.js';
-import { h, money, toast } from './util.js';
+import { h, cashIn, money, toast } from './util.js';
 import { S, act } from './state.js';
 import { personImg } from './prodimg.js';
 import { lobbyBox } from './hq.js';
@@ -40,6 +40,6 @@ export function campaignBox(c: City): HTMLElement {
         interests(p),
         h('div', { class: 'row small', style: 'gap:8px' }, h('span', { class: 'muted' }, 'Campaign funds ' + money(p.funds) + (total ? ' (' + Math.round(p.funds / total * 100) + '%)' : '')), mine ? h('span', { class: 'good' }, 'you gave ' + money(mine)) : null),
         ); }),
-    left > 0 ? h('div', { class: 'row', style: 'gap:6px' }, h('span', null, 'Donation'), h('input', { type: 'number', min: MIN_DONATION, step: 5000, value: donate.amount, style: 'width:110px', oninput: (e: Event) => { donate.amount = +(e.target as HTMLInputElement).value || 0; } }), h('span', { class: 'muted small' }, 'minimum ' + money(MIN_DONATION))) : null);
+    left > 0 ? h('div', { class: 'row', style: 'gap:6px' }, h('span', null, 'Donation'), cashIn({ min: MIN_DONATION, step: 5000, value: donate.amount, style: 'width:110px', oninput: (e: Event) => { donate.amount = +(e.target as HTMLInputElement).value || 0; } }), h('span', { class: 'muted small' }, 'minimum ' + money(MIN_DONATION))) : null);
   return campaign;
 }

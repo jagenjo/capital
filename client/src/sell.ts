@@ -3,7 +3,7 @@ import { ask } from './dialog.js';
 import { facilityValue } from '../../shared/deals.js';
 import type { Building } from '../../shared/types.js';
 import { lotPrice } from '../../shared/engine.js';
-import { h, money, toast } from './util.js';
+import { h, cashIn, money, toast } from './util.js';
 import { S, act } from './state.js';
 import { tileCtx } from './worldmap.js';
 
@@ -16,7 +16,7 @@ export function openSell(b: Building) {
   const v = S.view!; const close = () => ov.remove();
   const others = v.companies.filter(c => c.id !== v.me.id && !c.bankrupt);
   const to = h('select', null, others.map(c => h('option', { value: c.id }, c.name + (c.isAI ? ' (AI)' : '')))) as HTMLSelectElement;
-  const est = facilityValue(b); const price = h('input', { type: 'number', min: 0, step: 1000, value: est, style: 'width:130px' }) as HTMLInputElement;
+  const est = facilityValue(b); const price = cashIn({ min: 0, step: 1000, value: est, style: 'width:130px' }) as HTMLInputElement;
   const now = sellEstimate(b);
   const ov = h('div', { class: 'modal', onclick: (e: Event) => { if (e.target === ov) close(); } },
     h('div', { class: 'panel col', style: 'max-width:520px;gap:10px' }, h('h2', null, 'Sell ' + b.name),

@@ -3,7 +3,7 @@ import { PRODUCTS, PRODUCT_LIST, PROSPECT_KINDS, type ProductId } from '../../sh
 import { isUnlocked } from '../../shared/engine.js';
 import { techValue, unlockValue, depositValue, facilityValue } from '../../shared/deals.js';
 import type { Deal } from '../../shared/types.js';
-import { h, money, toast } from './util.js';
+import { h, cashIn, money, toast } from './util.js';
 import { S, act, companyOf } from './state.js';
 import { goodsPick } from './goodspicker.js';
 
@@ -28,7 +28,7 @@ export function dealForm(to: string): HTMLElement {
   const itemSel = !list.length ? h('span', { class: 'muted' }, f.kind === 'deposit' ? 'You have not found any deposit yet: set an R&D lab to prospect.' : f.kind === 'facility' ? 'You have no facility to sell.' : 'Nothing to sell here yet.')
     : f.kind === 'tech' || f.kind === 'unlock' ? (() => { const g = goodsPick(list.map(i => i.ref as ProductId), f.ref as ProductId, { label: p => f.kind === 'tech' ? '(level ' + Math.round(v0().tech[p]) + ')' : '' }); g.addEventListener('change', () => pick(g.value)); return g; })()
     : h('select', { onchange: (e: Event) => pick((e.target as HTMLSelectElement).value) }, list.map(i => h('option', { value: i.ref, selected: i.ref === f.ref }, i.label)));
-  const price = h('input', { type: 'number', min: 0, step: 1000, value: f.price, style: 'width:120px', oninput: (e: Event) => { f.price = +(e.target as HTMLInputElement).value || 0; } }) as HTMLInputElement;
+  const price = cashIn({ min: 0, step: 1000, value: f.price, style: 'width:120px', oninput: (e: Event) => { f.price = +(e.target as HTMLInputElement).value || 0; } }) as HTMLInputElement;
   const send = async () => { const r = await act({ type: 'proposeDeal', to, kind: f.kind, ref: f.ref, price: f.price }); if (r) toast('Offer sent: they answer when the month is played (a player on their Desk).', 'ok'); };
   return h('div', { class: 'panel col', style: 'gap:6px' }, h('h2', null, 'Sell to ' + (companyOf(to)?.name ?? 'them')),
     h('div', { class: 'note' }, 'Sell what you know or own: technology, hi-tech research, a deposit you found (only you can see it until then) or a whole facility with its land, staff and stock. The buyer pays the price at once if they accept.'),

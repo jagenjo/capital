@@ -106,6 +106,7 @@ export interface Building {
   shipped?: number; world?: boolean; // units shipped to other cities this month
   hist?: number[]; // operating result of the last 12 months
   decor?: number; // a store's decoration level 0-100: it raises the brand of the products on its shelves every month and fades slowly
+  priceHist?: Record<string, { m: number | null; r: number; c: number | null; w: number }[]>; // per good sold: your price, the market reference, the cheapest offer and the world price, each month
   prodHist?: { p: number; s: number; q?: number; in?: Partial<Record<ProductId, number>> }[]; // in: units received per product // units produced, units sold and the quality of what was made, the last 24 months
   report: BuildingReport;
 }

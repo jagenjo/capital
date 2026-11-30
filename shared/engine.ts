@@ -777,6 +777,15 @@ export function takePool(pool: Stock[], n: number): { qty: number; q: number } {
   let got = 0, qsum = 0; for (const st of pool) { if (got >= n - 1e-9) break; const t = Math.min(n - got, st.qty); if (t <= 0) continue; st.qty -= t; got += t; qsum += t * st.q; }
   return { qty: got, q: got > 0 ? qsum / got : 0 };
 }
+/** The lowest price anyone asks for a good right now: factories selling to everyone and shop shelves that have it in stock (null when nobody sells it). Cached per turn. */
+const cheapCache = new WeakMap<object, { turn: number; v: Map<string, number | null> }>();
+export function cheapestOffer(s: GameState, p: ProductId): number | null {
+  let c = cheapCache.get(s); if (!c || c.turn !== s.turn) { c = { turn: s.turn, v: new Map() }; cheapCache.set(s, c); }
+  if (c.v.has(p)) return c.v.get(p)!; let best = Infinity;
+  for (const l of listings(s)) if (l.product === p) best = Math.min(best, l.price);
+  for (const b of Object.values(s.buildings)) if (b.type === 'store') for (const sl of b.slots) if (sl.product === p && sl.stock.qty >= 0.5) best = Math.min(best, sl.price);
+  const r = best === Infinity ? null : round2(best); c.v.set(p, r); return r;
+}
 export function listings(s: GameState): Listing[] {
   const out: Listing[] = [];
   for (const b of Object.values(s.buildings)) if (b.product && b.listPrice != null && b.stock.qty > 0.5 && b.type !== 'store' && b.type !== 'factory')
@@ -945,7 +954,7 @@ export function applyAction(s: GameState, cid: string, a: Action): Res {
       const oldP = b.product; b.product = a.product; b.stock = emptyStock();
       if (b.type === 'farm') { if (q.months > 0) b.growUntil = s.turn + q.months; if (a.product !== 'livestock') delete b.by; } // the old crop is destroyed; the new one needs months to grow
       if (b.type === 'factory' && oldP) { retoolLayout(b, oldP, a.product); if (q.months > 0) for (const cl of b.layout ?? []) if (cl.m === 'line' && cl.product === a.product) cl.idleUntil = s.turn + q.months; }
-      if (b.type !== 'rd') b.listPrice = round2(PRODUCTS[a.product].basePrice * s.market[a.product].idx);
+      if (b.type !== 'rd') b.listPrice = b.type === 'factory' ? null : round2(PRODUCTS[a.product].basePrice * s.market[a.product].idx); /* a factory sells through its export cells, each with its own price */
       return OK;
     }
     case 'setStaff': {
@@ -1590,6 +1599,7 @@ function updateMarket(s: GameState) {
 
 /** Factory production over the layout graph: lines pull their recipe inputs from linked import cells or linked lines. */
 function produceFactory(s: GameState, b: Building, c: Company, eff: number, fx: ReturnType<typeof moduleStats>, storage: number): string {
+  b.listPrice = null; /* a factory sells through its export cells: no building-level price (old saves had a stale one) */
   const L = b.layout!; const final = b.product!; const room = Math.max(0, storage - b.stock.qty);
   const capLeft = new Map<number, number>();
   const notes = new Set<string>();
@@ -1985,6 +1995,12 @@ function closeBooks(s: GameState, c: Company) {
     L.wages += wages; L.maint += maint; b.report.wages = wages; b.report.maint = maint + (b.mall ? b.rent ?? 0 : 0);
     b.hist = [...(b.hist ?? []), Math.round(buildingResult({ ...b.report, wages, maint }))].slice(-12);
     b.prodHist = [...(b.prodHist ?? []), { p: Math.round(b.report.produced * (b.type === 'rd' ? 100 : 10)) / (b.type === 'rd' ? 100 : 10), s: Math.round(b.report.sold * 10) / 10, q: b.report.quality, ...(b.report.received ? { in: Object.fromEntries(Object.entries(b.report.received).map(([k, x]) => [k, Math.round(x! * 10) / 10])) } : {}) }].slice(-24);
+    if (b.type !== 'store' && b.type !== 'rd' && b.type !== 'mall') { /* the prices of the goods it sells, for the chart in the Production tab */
+      const mine = new Map<ProductId, number>(); const add = (p: ProductId | null | undefined, x: number | null | undefined) => { if (p && x != null) mine.set(p, Math.min(x, mine.get(p) ?? Infinity)); };
+      if (b.type === 'factory') for (const cl of b.layout ?? []) { if (cl.m === 'export') { if (cl.product && !mine.has(cl.product)) mine.set(cl.product, Infinity); add(cl.product, cl.listPrice); } } else if (b.product) { mine.set(b.product, Infinity); add(b.product, b.listPrice); }
+      b.priceHist ??= {};
+      for (const [p, x] of mine) { const e = { m: x === Infinity ? null : round2(x), r: round2(PRODUCTS[p].basePrice * s.market[p].idx), c: cheapestOffer(s, p), w: worldPrice(s, p) }; b.priceHist[p] = [...(b.priceHist[p] ?? []), e].slice(-12); }
+    }
     b.condition = clamp(b.condition + (b.maint / 100) * 2.5 - 2, 0, 100);
     const wr = b.wage / cityWage(s, b.city);
     if (wr < 0.9 && b.workers > 0) { const quit = Math.floor(b.workers * (0.9 - wr) * 0.6 + rnd(s)); if (quit > 0) { if (b.type === 'factory' && b.layout) removeWorkers(b, quit); else b.workers = Math.max(0, b.workers - quit); b.report.note += ` ${quit} workers quit over low pay.`; } }

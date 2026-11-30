@@ -40,12 +40,12 @@ export function productCard(id: ProductId, w = 460, shop?: { owner: string; city
           row('Supply', String(offers.length), demanded ? sold / demanded : offers.length ? 1 : 0, '#1f4e8c'),
           row('Market', m.idx.toFixed(2), m.idx / 2, m.idx > 1.05 ? '#b3261e' : m.idx < 0.95 ? '#1c7c3a' : '#e0a800')),
         h('div', { class: 'pc-col pc-side' },
-          h('div', { class: 'pc-big' }, h('span', null, 'Price'), h('b', null, money2(shop ? shop.price : best ? best.price : p.basePrice * m.idx))),
+          h('div', { class: 'pc-big' }, h('span', null, 'Price'), h('b', { title: shop || best ? '' : 'Nobody is selling it right now. Market reference: ' + money2(p.basePrice * m.idx) }, shop ? money2(shop.price) : best ? money2(best.price) : '–')),
           h('div', { class: 'pc-big' }, h('span', null, 'Quality'), h('b', null, shop ? Math.round(shop.q) : offers.length ? q : '–')),
           h('div', { class: 'pc-big' }, h('span', null, 'Brand'), h('b', null, brand.toFixed(0))),
           h('div', { class: 'pc-big' }, h('span', null, 'Tech'), h('b', null, tech.toFixed(0)))),
         h('span', { class: 'pc-vbar', title: 'Overall: your brand and technology' }, h('span', { style: `height:${Math.round((brand + tech) / 2)}%` }))),
-      h('div', { class: 'pc-foot' }, 'Import ' + money2(m.importPrice) + (shop && shop.qty === 0 ? ' · out of stock' : shop?.qty ? ' · ' + num(shop.qty) + ' ' + p.unit + ' in stock' : onShelf && !shop ? ' · ' + num(onShelf) + ' ' + p.unit + ' on offer' : ''))));
+      h('div', { class: 'pc-foot' }, (!shop && !best ? 'No offers · ref ' + money2(p.basePrice * m.idx) + ' · ' : '') + 'Import ' + money2(m.importPrice) + (shop && shop.qty === 0 ? ' · out of stock' : shop?.qty ? ' · ' + num(shop.qty) + ' ' + p.unit + ' in stock' : onShelf && !shop ? ' · ' + num(onShelf) + ' ' + p.unit + ' on offer' : ''))));
 }
 
 /** What a rival's facility makes or sells, as resource cards (shown in the lower right panel): a shop's shelves with its own prices, a factory's product with its offer. */
@@ -64,7 +64,8 @@ export function rivalProducts(o: { id: string; owner: string; city: number; prod
 /** SUPPLIES: to whom a facility provides goods: buildings that chose it as a source, supply contracts, and whether it sells to everyone / the world market. */
 export function suppliesBox(id: string, own?: Building): HTMLElement | null {
   const v = S.view!; const list = v.customers?.[id] ?? [];
-  const open: string[] = []; if (own) { if (own.listPrice != null) open.push('everyone, at ' + money2(own.listPrice)); if (own.world) open.push('the world market'); for (const c of own.layout ?? []) { if (c.m === 'export' && c.product && c.listPrice != null) open.push(PRODUCTS[c.product].name + ' to everyone, at ' + money2(c.listPrice)); if (c.m === 'export' && c.product && c.world) open.push(PRODUCTS[c.product].name + ' to the world market'); } }
+  const open: string[] = []; const fact = !!own && own.type === 'factory' && !!own.layout; /* a factory sells through its export cells: each has its own price (the building has none) */
+  if (own) { if (!fact) { if (own.listPrice != null) open.push('everyone, at ' + money2(own.listPrice)); if (own.world) open.push('the world market'); } (own.layout ?? []).forEach((c, i) => { if (c.m === 'export' && c.product && c.listPrice != null) open.push('Export cell #' + (i + 1) + ': ' + PRODUCTS[c.product].name + ' to everyone, at ' + money2(c.listPrice)); if (c.m === 'export' && c.product && c.world) open.push('Export cell #' + (i + 1) + ': ' + PRODUCTS[c.product].name + ' to the world market'); }); }
   if (!list.length && !open.length && !own) return null;
   /** What this building delivered to one customer last month (units, in the unit of the goods). */
   const served = (cid: string, p: ProductId) => h('td', { class: 'num', title: 'Delivered last month' }, own!.out?.[cid] ? h('b', null, num(own!.out[cid], 1) + ' ' + PRODUCTS[p].unit) : h('span', { class: 'muted' }, '0'));
@@ -76,6 +77,7 @@ export function suppliesBox(id: string, own?: Building): HTMLElement | null {
           h('th', null, h('span', { class: 'tag', style: 'background:' + (co?.color ?? '#888') }), ' ' + c.name + (c.owner === v.me.id ? '' : ' · ' + (co?.name ?? '?'))),
           h('td', null, prodImg(c.product, 24, 16, 'margin-right:5px'), PRODUCTS[c.product].name + (c.how === 'contract' ? ' · contract' + (c.qty ? ' ' + num(c.qty) + '/mo' : '') : '')),
           own ? served(c.id, c.product) : null); }),
-      ...open.map(o => h('tr', null, h('th', null, 'Open market'), h('td', null, 'sells to ' + o), own ? openServed(o) : null))),
+      ...open.map(o => h('tr', null, h('th', null, 'Open market'), h('td', fact ? { colspan: '2' } : null, o.startsWith('Export') ? o.replace(/^(Export cell #\d+): /, '$1 sells ') : 'sells to ' + o), own && !fact ? openServed(o) : null))),
+      own && fact && open.length ? h('tfoot', null, h('tr', null, h('th', null, 'Sold last month to other companies' + ((own.report.soldWorld ?? 0) > 0 ? ' + world market' : '')), h('td'), h('td', { class: 'num' }, h('b', null, num(own.report.soldCo ?? 0, 1) + ((own.report.soldWorld ?? 0) > 0 ? ' + ' + num(own.report.soldWorld!, 1) : '') + ' ' + (own.product ? PRODUCTS[own.product].unit : 'units'))))) : null,
       own && list.length ? h('tfoot', null, h('tr', null, h('th', null, 'Delivered to the list, last month'), h('td'), h('td', { class: 'num' }, h('b', null, num(list.reduce((n, c) => n + (own.out?.[c.id] ?? 0), 0), 1) + ' ' + (own.product ? PRODUCTS[own.product].unit : 'units'))))) : null) : h('div', { class: 'note' }, 'Nobody takes goods from here yet: pick this facility as a source in a shop, a factory import cell, or offer a supply contract.'));
 }

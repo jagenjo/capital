@@ -241,7 +241,8 @@ app.post('/api/games/:id/ready', wrap((req, res) => {
 
 // static client (production)
 const dist = path.join(ROOT, 'dist');
-if (fs.existsSync(dist)) { app.use(express.static(dist)); }
+/* pages must be re-checked every time (they name the hashed script files of the current build); the hashed files themselves never change */
+if (fs.existsSync(dist)) { app.use(express.static(dist, { setHeaders: (res, file) => { if (/\.html?$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); else if (/[\\/]assets[\\/][^\\/]*-[A-Za-z0-9_-]{8}\.(js|css)$/.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); } })); }
 app.listen(PORT, () => console.log(`Capital server on http://localhost:${PORT}`));
 process.on('SIGINT', () => { flush(); process.exit(0); });
 process.on('SIGTERM', () => { flush(); process.exit(0); });

@@ -10,22 +10,22 @@ import { personImg } from './prodimg.js';
 import { tr } from './i18n.js';
 import { expBonus, ASPECTS, ASPECT_ORDER, PROSPECT_COST, PROSPECT_KINDS, SUPER_PRODUCTS, STORE_SLOTS, SHELF_UPGRADE_COST, CATEGORY_NAME, TERRAIN_INFO, type Terrain, OVERSTAFF_CAP, OVERSTAFF_BONUS, SUPPLIES, SUPPLY_HAND, DECOR_COST, DECOR_FADE, DECOR_BRAND, DECOR_ATTRACT, BUILDINGS, defOf, PRODUCTS, PRODUCT_LIST, MAX_LINES, MAX_AUTO, MAX_STORE_SIZE, MODULES, FAC_GRID, MALL_UNITS, MALL_MIN_BRAND, MALL_LEASE, type ProductId, type ModuleType } from '../../shared/data.js';
 import { prodImg, hasPhoto } from './prodimg.js';
-import { productCard, suppliesBox } from './prodcard.js';
+import { productCard, suppliesBox, offersOf } from './prodcard.js';
 import { goodsPick } from './goodspicker.js';
 import { openSell, sellEstimate } from './sell.js';
-import { changeQuote, areaDemand, shopCategory, MANURE_PER_HEAD, usesSupply, LABOR_R, sciBonus, aspectMult, aspectLevel, tilePop, shopReach, requiredWorkers, capacity, slotCapacity, moduleStats, layoutIssues, cellWarnings, isLinked, linkKey, flowsTo, canFlow, incoming, outgoing, cellNeed, adj8, linkable, staffFactor, staffCap, whCap, impCap, exportCap, lineCap, effortFx, staffRatio, EFFORT_MIN, EFFORT_MAX, cellCandidates, gridN, worldPrice, worldVolume, isUnlocked, canResearch, researchOf, UNLOCK_RATE, buildingResult } from '../../shared/engine.js';
+import { baseStorage, changeQuote, areaDemand, shopCategory, MANURE_PER_HEAD, usesSupply, LABOR_R, sciBonus, aspectMult, aspectLevel, tilePop, shopReach, requiredWorkers, capacity, slotCapacity, moduleStats, layoutIssues, cellWarnings, isLinked, linkKey, flowsTo, canFlow, incoming, outgoing, cellNeed, adj8, linkable, staffFactor, staffCap, whCap, impCap, exportCap, lineCap, effortFx, staffRatio, EFFORT_MIN, EFFORT_MAX, cellCandidates, gridN, worldPrice, worldVolume, isUnlocked, canResearch, researchOf, UNLOCK_RATE, buildingResult } from '../../shared/engine.js';
 import type { Building, LayoutCell, ExportAlloc } from '../../shared/types.js';
 import { areaPopSplit, TASTE, areaR, superBonus, superGoods, SUPER_MIN_GOODS, SUPER_BONUS_PER_GOOD, areaInfo, AREA_R, EXPAND_TYPES, EXPAND_BONUS, expansionIssue, lotPrice, haulCost, haulPath, cityTile, HAUL_RAIL, HAUL_ROAD, HAUL_OFF } from '../../shared/engine.js';
 import { CFG } from '../../shared/config.js';
-import { h, money, money2, num, cls, asset, crisp, toast } from './util.js';
+import { h, cashIn, money, money2, num, cls, asset, crisp, toast } from './util.js';
 import { S, act, companyOf } from './state.js';
 import { icon } from './icons.js';
 import { rentControls } from './realestate.js';
 import { bid, bidInput, orderToast } from './desk.js';
 import { tileCtx } from './worldmap.js';
 
-const numInput = (value: number, onchange: (v: number) => void, attrs: Record<string, any> = {}) => {
-  const el = h('input', { type: 'number', value, ...attrs });
+const numInput = (value: number, onchange: (v: number) => void, attrs: Record<string, any> = {}, money = false) => {
+  const el = money ? cashIn({ value, ...attrs }) : h('input', { type: 'number', value, ...attrs });
   el.addEventListener('change', () => onchange(+el.value));
   return el;
 };
@@ -236,7 +236,7 @@ function staffTab(b: Building): HTMLElement { return h('div', { class: 'col', st
 function staffTabBody(b: Building): HTMLElement {
   const v = S.view!; const need = requiredWorkers(b); const cw = v.cityWages[b.city];
   const wageRows = [
-    h('label', null, 'Wage (city ' + money(cw) + ')'), h('div', { class: 'row' }, numInput(b.wage, w => act({ type: 'setStaff', id: b.id, workers: b.workers, wage: w }), { min: 500, step: 50 }), h('span', { class: b.wage < cw * 0.9 ? 'bad' : 'muted' }, b.wage < cw * 0.9 ? 'workers quit' : Math.round(b.wage / cw * 100) + '%')),
+    h('label', null, 'Wage (city ' + money(cw) + ')'), h('div', { class: 'row' }, numInput(b.wage, w => act({ type: 'setStaff', id: b.id, workers: b.workers, wage: w }), { min: 500, step: 50 }, true), h('span', { class: b.wage < cw * 0.9 ? 'bad' : 'muted' }, b.wage < cw * 0.9 ? 'workers quit' : Math.round(b.wage / cw * 100) + '%')),
     h('label', null, 'Maintenance %'), h('div', { class: 'row' }, numInput(b.maint, p => act({ type: 'setMaint', id: b.id, pct: p }), { min: 0, max: 200, step: 10 }), h('span', { class: 'muted' }, 'cond. ' + b.condition.toFixed(0) + '%')),
     h('label', null, 'Payroll / month'), h('div', null, money(b.workers * b.wage)),
   ];
@@ -282,10 +282,11 @@ function exportSales(b: Building, cur: ProductId): HTMLElement {
   const sales2 = h('div', { class: 'pgroup' }, h('div', { class: 'pg-t' }, 'Sales'),
     ...(exp.length ? [
       h('div', { class: 'sale' }, h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: first!.listPrice != null, onchange: (e: Event) => setAll(i => ({ type: 'setCell', id: b.id, cell: i, price: (e.target as HTMLInputElement).checked ? +ref.toFixed(2) : null })) }), h('b', null, 'Sell to everyone')),
-        first!.listPrice != null ? numInput(first!.listPrice, p => setAll(i => ({ type: 'setCell', id: b.id, cell: i, price: p })), { step: 0.5, min: 0.01 }) : null, h('span', { class: 'muted' }, 'ref ' + money2(ref) + ' · ' + stockTxt)),
+        first!.listPrice != null ? numInput(first!.listPrice, p => setAll(i => ({ type: 'setCell', id: b.id, cell: i, price: p })), { step: 0.5, min: 0.01 }, true) : null, h('span', { class: 'muted' }, 'ref ' + money2(ref) + ' · ' + stockTxt)),
       h('div', { class: 'sale' }, h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: !!first!.world, onchange: (e: Event) => setAll(i => ({ type: 'setWorldSell', id: b.id, cell: i, on: (e.target as HTMLInputElement).checked })) }), h('b', null, 'Sell to world market')),
         h('span', { class: 'muted' }, '~' + money2(worldPrice(S.view as any, cur)) + ' for what nobody buys'))]
-      : [h('div', { class: 'sale' }, h('span', { class: 'muted' }, 'Nothing in the layout exports this good, so the factory cannot sell it. Add an export cell in the Layout tab and draw an arrow from the line into it.'))]));
+      : [h('div', { class: 'sale' }, h('span', { class: 'muted' }, 'Nothing in the layout exports this good, so the factory cannot sell it. Add an export cell in the Layout tab and draw an arrow from the line into it.'))]),
+    ...(exp.length ? [priceChart(b, cur)] : []));
   return sales2;
 }
 /** Asks before a farm replants or a factory line retools: the price, the machinery and how long nothing is made (a game panel; resolves to true when the player agrees). */
@@ -301,6 +302,49 @@ function confirmChange(b: Building, to: ProductId, lines = b.lines, from: Produc
 }
 /** A chip for a farm that is waiting for its first harvest. */
 const growBadge = (b: Building): HTMLElement | null => (b.growUntil ?? -1) > S.view!.turn ? h('span', { class: 'buildbadge', title: 'Replanted: the crop is growing, nothing to harvest yet' }, '🌱 harvest in ' + (b.growUntil! - S.view!.turn) + ' mo') : null;
+/** Your own asking price for a good, to show on its card: the export cells that sell it to everyone (a factory) or the building's price. Nothing when it is not for sale. */
+function ownOffer(b: Building, p: ProductId): { owner: string; city: number; price: number; q: number; qty: number } | undefined {
+  const cells = b.type === 'factory' ? (b.layout ?? []).filter(c => c.m === 'export' && c.product === p && c.listPrice != null) : [];
+  if (cells.length) { const qty = cells.reduce((n, c) => n + (c.stock?.qty ?? 0), 0); return { owner: b.owner, city: b.city, price: Math.min(...cells.map(c => c.listPrice!)), q: Math.round(qty > 0 ? cells.reduce((n, c) => n + (c.stock?.qty ?? 0) * (c.stock?.q ?? 0), 0) / qty : cells[0].stock?.q ?? 0), qty }; }
+  if (b.type !== 'factory' && b.product === p && b.listPrice != null) return { owner: b.owner, city: b.city, price: b.listPrice, q: Math.round(b.stock.q), qty: b.stock.qty };
+  return undefined;
+}
+/** Prices of one good over the last months: yours, the market reference, the cheapest offer anyone makes and what the world market pays. The last point is today's. */
+function priceChart(b: Building, p: ProductId): HTMLElement {
+  const v = S.view!; const now = ownOffer(b, p); const cheap = offersOf(p)[0]?.price ?? null;
+  const H = [...(b.priceHist?.[p] ?? []).slice(-12), { m: now?.price ?? null, r: PRODUCTS[p].basePrice * v.market[p].idx, c: cheap, w: worldPrice(v as any, p) }];
+  const series: { key: 'm' | 'r' | 'c' | 'w'; label: string; color: string; dash?: number[]; w: number }[] = [
+    { key: 'm', label: 'Your price', color: '#1f4e8c', w: 3 }, { key: 'r', label: 'Market reference', color: '#7a7a72', dash: [5, 4], w: 2 },
+    { key: 'c', label: 'Cheapest offer', color: '#1c7c3a', w: 2 }, { key: 'w', label: 'World market', color: '#c26a00', w: 2 }];
+  const W = 440, Ht = 170, L = 58, R = 10, T = 10, B = 22; const cv = crisp(h('canvas', { style: 'display:block;background:#fff;border:1px solid #b9b9b0;max-width:100%' }), W, Ht); const g = cv.getContext('2d')!;
+  const vals = H.flatMap(e => series.map(x => e[x.key]).filter((y): y is number => y != null)); const lo0 = Math.min(...vals), hi0 = Math.max(...vals); const pad = Math.max((hi0 - lo0) * 0.12, hi0 * 0.03, 0.01); const lo = Math.max(0, lo0 - pad), hi = hi0 + pad;
+  const X = (i: number) => L + (i + 13 - H.length) / 12 * (W - L - R), Y = /* a fixed window of 12 months: the last point is today, the first is 12 months ago */ (y: number) => T + (1 - (y - lo) / (hi - lo || 1)) * (Ht - T - B);
+  g.font = '10px system-ui'; g.textAlign = 'right'; g.fillStyle = '#666'; g.strokeStyle = '#e2e2dc'; g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) { const y = lo + (hi - lo) * k / 4; g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(W - R, Y(y)); g.stroke(); g.fillText(money2(y), L - 4, Y(y) + 3); }
+  g.textAlign = 'center'; for (const k of [0, 3, 6, 9, 12]) { const x = L + k / 12 * (W - L - R); g.strokeStyle = '#eeeee8'; g.beginPath(); g.moveTo(x, T); g.lineTo(x, Ht - B); g.stroke(); g.fillStyle = '#666'; g.fillText(k === 12 ? tr('now') : (12 - k) + ' ' + tr('mo ago'), Math.min(Math.max(x, L + 18), W - R - 12), Ht - 7); }
+  for (const x of series) {
+    g.strokeStyle = x.color; g.fillStyle = x.color; g.lineWidth = x.w; g.setLineDash(x.dash ?? []); g.beginPath(); let pen = false;
+    H.forEach((e, i) => { const y = e[x.key]; if (y == null) { pen = false; return; } if (pen) g.lineTo(X(i), Y(y)); else { g.moveTo(X(i), Y(y)); pen = true; } }); g.stroke(); g.setLineDash([]);
+    H.forEach((e, i) => { const y = e[x.key]; if (y != null && (i === H.length - 1 || H.length < 3)) { g.beginPath(); g.arc(X(i), Y(y), 3, 0, 7); g.fill(); } });
+  }
+  const last = H[H.length - 1];
+  return h('div', { class: 'col', style: 'gap:4px;margin-top:6px' }, h('div', { class: 'chartlabel' }, 'Prices of ' + PRODUCTS[p].name.toLowerCase()), cv,
+    h('div', { class: 'row small', style: 'gap:12px;flex-wrap:wrap' }, series.map(x => h('span', null, h('span', { class: 'tag', style: 'background:' + x.color }), ' ' + tr(x.label) + ' ', h('b', null, last[x.key] != null ? money2(last[x.key]!) : '–')))),
+    H.length < 13 ? h('div', { class: 'muted small' }, 'The last 12 months: the history builds up as months are played.') : h('div', { class: 'muted small' }, 'The last 12 months.'));
+}
+/** A stock as a row of squares: coloured ones are full, grey ones empty room (green while there is plenty of room, amber when it fills up, red when it is nearly full). */
+function stockSquares(qty: number, cap: number, unit: string): HTMLElement {
+  const N = 15; const f = cap > 0 ? Math.max(0, Math.min(1, qty / cap)) : 0; const on = qty > 0.05 ? Math.max(1, Math.round(f * N)) : 0; const col = f >= 0.9 ? '#c0392b' : f >= 0.6 ? '#e0a800' : '#3c9a50';
+  return h('div', { class: 'col', style: 'gap:3px', title: num(qty) + ' of ' + num(cap) + ' ' + unit + ' (' + Math.round(f * 100) + '% full)' },
+    h('div', { class: 'stocksq' }, Array.from({ length: N }, (_, i) => h('span', { style: i < on ? 'background:' + col : '' }))),
+    h('span', null, h('b', null, num(qty)), ' / ' + num(cap) + ' ' + unit, h('span', { class: 'muted small' }, ' · ' + Math.round(f * 100) + '% full')));
+}
+/** Finished goods held for one good: inside the building plus, in a factory, in the export cells that dispatch it. */
+function stockOf(b: Building, p: ProductId): { qty: number; cap: number } {
+  const ex = (b.layout ?? []).map((c, i) => ({ c, i })).filter(x => x.c.m === 'export' && x.c.product === p);
+  const own = b.product === p && b.type !== 'factory' ? { qty: b.stock.qty, cap: baseStorage(b) } : { qty: 0, cap: 0 };
+  return { qty: own.qty + ex.reduce((n, x) => n + (x.c.stock?.qty ?? 0), 0), cap: own.cap + ex.reduce((n, x) => n + exportCap(b, x.i), 0) };
+}
 function productionTab(b: Building): HTMLElement {
   const v = S.view!; const def = BUILDINGS[b.type]; const pd = PRODUCTS[b.product!];
   const prodSel = def.products && def.products.length > 1 || b.type === 'factory'
@@ -316,17 +360,18 @@ function productionTab(b: Building): HTMLElement {
       fld('Automation ' + b.auto + '/' + MAX_AUTO, h('span', { class: 'muted' }, '-' + b.auto * 8 + '% labour, +' + b.auto * 6 + '% output'), h('button', { class: 'mini', disabled: b.auto >= MAX_AUTO, onclick: () => act({ type: 'upgradeAuto', id: b.id }) }, '+ ' + money(def.cost * 0.4 * (b.auto + 1))))];
   // a factory makes more than its final product when its layout has other production lines or export cells: one card each
   const more = b.type === 'factory' && b.layout ? [...new Set(b.layout.filter(c => (c.m === 'line' || c.m === 'export') && c.product && c.product !== pd.id).map(c => c.product!))] : [];
-  const output = group('Output', fld('Capacity', num(capacity(b)) + ' ' + pd.unit + ' / month'), fld('XP', expBonus(b, b.product) > 0 ? h('span', { class: 'good' }, '+' + Math.round(expBonus(b, b.product) * 100) + '% output') : '–', h('span', { class: 'muted small' }, ' ' + (b.exp?.[b.product!] ?? 0) + ' months making ' + pd.name.toLowerCase() + ' (+0.5% a month, up to +20%)')), fld('Stock', num(b.stock.qty) + ' ' + pd.unit), fld('Quality', b.stock.q.toFixed(0) + ' / 100'), fld('Cost per ' + pd.unit, money2(unitCost(b, pd.id).total) + ' (materials ' + money2(unitCost(b, pd.id).materials) + ')'), fld('Margin per ' + pd.unit, h('span', { class: cls(pd.basePrice * m.idx - unitCost(b, pd.id).total) }, money2(pd.basePrice * m.idx - unitCost(b, pd.id).total))), fld('Target', numInput(b.target, p => act({ type: 'setTarget', id: b.id, pct: p }), { min: 0, max: 100, step: 5 }), '%'));
+  const output = group('Output', fld('Capacity', num(capacity(b)) + ' ' + pd.unit + ' / month'), fld('XP', expBonus(b, b.product) > 0 ? h('span', { class: 'good' }, '+' + Math.round(expBonus(b, b.product) * 100) + '% output') : '–', h('span', { class: 'muted small' }, ' ' + (b.exp?.[b.product!] ?? 0) + ' months making ' + pd.name.toLowerCase() + ' (+0.5% a month, up to +20%)')), fld('Stock', (() => { const k = stockOf(b, pd.id); return stockSquares(k.qty, k.cap, pd.unit); })()), fld('Quality', b.stock.q.toFixed(0) + ' / 100'), fld('Cost per ' + pd.unit, money2(unitCost(b, pd.id).total) + ' (materials ' + money2(unitCost(b, pd.id).materials) + ')'), fld('Margin per ' + pd.unit, h('span', { class: cls(pd.basePrice * m.idx - unitCost(b, pd.id).total) }, money2(pd.basePrice * m.idx - unitCost(b, pd.id).total))), fld('Target', numInput(b.target, p => act({ type: 'setTarget', id: b.id, pct: p }), { min: 0, max: 100, step: 5 }), '%'));
   const sales = h('div', { class: 'pgroup' }, h('div', { class: 'pg-t' }, 'Sales'),
     h('div', { class: 'sale' }, h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: b.listPrice != null, onchange: (e: Event) => act({ type: 'setListPrice', id: b.id, price: (e.target as HTMLInputElement).checked ? +(pd.basePrice * m.idx).toFixed(2) : null }) }), h('b', null, 'Sell to everyone')),
-      b.listPrice != null ? numInput(b.listPrice, p => act({ type: 'setListPrice', id: b.id, price: p }), { step: 0.5, min: 0.01 }) : null,
+      b.listPrice != null ? numInput(b.listPrice, p => act({ type: 'setListPrice', id: b.id, price: p }), { step: 0.5, min: 0.01 }, true) : null,
       h('span', { class: 'muted' }, 'ref ' + money2(pd.basePrice * m.idx) + ' · import ' + money2(m.importPrice))),
     h('div', { class: 'sale' }, h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: !!b.world, onchange: (e: Event) => act({ type: 'setWorldSell', id: b.id, on: (e.target as HTMLInputElement).checked }) }), h('b', null, 'Sell to world market')),
-      h('span', { class: 'muted' }, 'leftover stock at ~' + money2(worldPrice(S.view as any, b.product!)) + ' (price sags with volume, max ' + num(worldVolume(b.product!)) + '/month worldwide)')));
+      h('span', { class: 'muted' }, 'leftover stock at ~' + money2(worldPrice(S.view as any, b.product!)) + ' (price sags with volume, max ' + num(worldVolume(b.product!)) + '/month worldwide)')),
+    priceChart(b, pd.id));
   const salesBlock = b.type === 'factory' ? exportSales(b, pd.id) : sales; // a factory sells only through its export cells
   // several goods: click a card to see the Output / Production / Sales of that good
   const goods = [pd.id, ...more]; const cur: ProductId = goods.includes(selGood[b.id]) ? selGood[b.id] : pd.id;
-  const pick = (id: ProductId) => h('div', { class: 'pcpick' + (id === cur && goods.length > 1 ? ' on' : ''), title: goods.length > 1 ? 'Show this good' : undefined, onclick: goods.length > 1 ? () => { selGood[b.id] = id; S.render(); } : undefined }, productCard(id, 360));
+  const pick = (id: ProductId) => h('div', { class: 'pcpick' + (id === cur && goods.length > 1 ? ' on' : ''), title: goods.length > 1 ? 'Show this good' : undefined, onclick: goods.length > 1 ? () => { selGood[b.id] = id; S.render(); } : undefined }, productCard(id, 360, ownOffer(b, id)));
   const cards = goods.map(pick);
   // operating supplies a facility burns while it works (a farm's fuel)
   const sup = (Object.entries(SUPPLIES[b.type] ?? {}) as [ProductId, number][]).filter(([p]) => usesSupply(b, p));
@@ -334,21 +379,21 @@ function productionTab(b: Building): HTMLElement {
   const byp = b.by ? (() => { const B = PRODUCTS[b.by!.product]; const mk = B.basePrice * v.market[B.id].idx; return h('div', { class: 'pgroup' }, h('div', { class: 'pg-t' }, 'By-product: ' + B.name),
     h('div', { class: 'sale' }, h('span', null, 'In stock ' + num(b.by!.stock.qty) + ' ' + B.unit + ' · about ' + num(capacity(b) * MANURE_PER_HEAD) + ' ' + B.unit + ' a month')),
     h('div', { class: 'sale' }, h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: b.by!.listPrice != null, onchange: (e: Event) => act({ type: 'setListPrice', id: b.id, by: true, price: (e.target as HTMLInputElement).checked ? +mk.toFixed(2) : null }) }), h('b', null, 'Sell to everyone')),
-      b.by!.listPrice != null ? numInput(b.by!.listPrice, p => act({ type: 'setListPrice', id: b.id, by: true, price: p }), { step: 0.5, min: 0.01 }) : null, h('span', { class: 'muted' }, 'ref ' + money2(mk) + ' · fertilizer factories buy it')));
+      b.by!.listPrice != null ? numInput(b.by!.listPrice, p => act({ type: 'setListPrice', id: b.id, by: true, price: p }), { step: 0.5, min: 0.01 }, true) : null, h('span', { class: 'muted' }, 'ref ' + money2(mk) + ' · fertilizer factories buy it')));
   })() : null;
   const supplies = sup.length ? h('div', { class: 'pgroup' }, h('div', { class: 'pg-t' }, 'Operating supplies'), ...sup.map(([p, per]) => { const P = PRODUCTS[p], st = b.inputs[p]; const use = capacity(b) * (b.target / 100) * per;
     return h('div', { class: 'sale' }, h('b', null, P.name), sourceSelect(b, p, b.sources[p] ?? 'market', src => act({ type: 'setSource', id: b.id, product: p, source: src }), true),
       h('span', { class: 'muted' }, per + ' ' + P.unit + ' per ' + pd.unit + ' · ~' + num(use) + ' ' + P.unit + '/month · in stock ' + num(st?.qty ?? 0) + (p === 'fertilizer' ? '. Without it the crops grow in unfed soil and the harvest falls to ' + Math.round(SUPPLY_HAND * 100) + '% output.' : '. Without it the work is done by hand at ' + Math.round(SUPPLY_HAND * 100) + '% output.'))); })) : null;
   if (cur === pd.id) return h('div', { class: 'row', style: 'align-items:flex-start;gap:10px' },
     h('div', { class: 'col', style: 'flex:none;width:360px;gap:8px' }, ...cards, output),
-    h('div', { class: 'col grow', style: 'gap:8px;min-width:0' }, group('Production', fld('Product', prodSel), ...lines), salesBlock, byp, supplies));
+    h('div', { class: 'col grow', style: 'gap:8px;min-width:0' }, h('div', { class: 'pgroup' }, h('div', { class: 'pg-t' }, 'Production'), h('div', { class: 'fgrid prodgrid' }, fld('Product', prodSel), ...lines)), salesBlock, byp, supplies));
   // a side good of the layout: made on its own lines, used inside the factory and/or held by export cells
   const L = b.layout ?? []; const P = PRODUCTS[cur]; const lineCells = L.filter(c => c.m === 'line' && c.product === cur);
   const exp = L.map((c, i) => ({ c, i })).filter(x => x.c.m === 'export' && x.c.product === cur);
   const stockQ = exp.reduce((n, x) => n + (x.c.stock?.qty ?? 0), 0); const avgQ = stockQ > 0 ? exp.reduce((n, x) => n + (x.c.stock?.qty ?? 0) * (x.c.stock?.q ?? 0), 0) / stockQ : 0;
   const users = [...new Set(L.filter(c => c.m === 'line' && c.product && PRODUCTS[c.product].recipe[cur]).map(c => PRODUCTS[c.product!].name))];
   const mk = v.market[cur]; const costOf = unitCost(b, cur); const ref = P.basePrice * mk.idx;
-  const out2 = group('Output', fld('Lines', lineCells.length + ' × ' + num(P.cap) + ' ' + P.unit + '/mo'), fld('Capacity', num(lineCells.length * P.cap) + ' ' + P.unit + ' / month'), fld('Export stock', num(stockQ) + ' ' + P.unit), fld('Export quality', stockQ > 0 ? avgQ.toFixed(0) + ' / 100' : '–'));
+  const out2 = group('Output', fld('Lines', lineCells.length + ' × ' + num(P.cap) + ' ' + P.unit + '/mo'), fld('Capacity', num(lineCells.length * P.cap) + ' ' + P.unit + ' / month'), fld('Export stock', (() => { const k = stockOf(b, cur); return stockSquares(k.qty, k.cap, P.unit); })()), fld('Export quality', stockQ > 0 ? avgQ.toFixed(0) + ' / 100' : '–'));
   const prod2 = group('Production', fld('Good', h('b', null, P.name)), fld('Ingredients', Object.keys(P.recipe).length ? Object.entries(P.recipe).map(([k, q]) => q + ' × ' + PRODUCTS[k as ProductId].name).join(', ') : 'none (raw)'),
     fld('Materials per ' + P.unit, money2(costOf.materials)), fld('Labour per ' + P.unit, money2(costOf.labour)), fld('Cost per ' + P.unit, h('b', null, money2(costOf.total))),
     fld('Reference price', money2(ref)), fld('Margin per ' + P.unit, h('b', { class: cls(ref - costOf.total) }, money2(ref - costOf.total))), fld('Used in', users.length ? users.join(', ') : 'nothing inside this factory'));
@@ -430,7 +475,7 @@ function shelvesTab(b: Building): HTMLElement {
   const shelves = b.slots.map((sl, i) => {
     const cat = b.super ? null : shopCategory(b, i); // a shop sells one category: the others' goods decide it
     const prod = goodsPick(PRODUCT_LIST.filter(p => p.kind === 'consumer' && (b.super ? SUPER_PRODUCTS.includes(p.id) : !cat || p.category === cat)).map(p => p.id), sl.product, { empty: '— empty —', city: b.city, disabled: p => !!b.mall && p !== sl.product && v.me.brand[p] < MALL_MIN_BRAND ? 'brand ' + MALL_MIN_BRAND + ' needed' : false });
-    const price = h('input', { type: 'number', value: sl.price, step: 0.5, style: 'width:78px' });
+    const price = cashIn({ value: sl.price, step: 0.5, style: 'width:78px' });
     const order = h('input', { type: 'number', value: sl.order, style: 'width:64px' });
     const commit = () => act({ type: 'setSlot', id: b.id, slot: i, product: (prod.value || null) as ProductId | null, price: +price.value, order: +order.value, source: prod.value === sl.product ? sl.source : '' });
     prod.addEventListener('change', () => { const p = (prod.value || null) as ProductId | null; act({ type: 'setSlot', id: b.id, slot: i, product: p, price: p ? +ref(p).toFixed(2) : 0, order: p ? slotCapacity(b, p) : 0, source: '' }); });
@@ -463,7 +508,7 @@ function squaresRow(n: number, max: number, color: string): HTMLElement {
 function mallTab(b: Building): HTMLElement {
   const v = S.view!; const m = v.malls.find(x => x.id === b.id); if (!m) return h('div', null, '…');
   const free = MALL_UNITS - m.tenants.length; const income = m.tenants.reduce((n, x) => n + x.rent, 0);
-  const rent = h('input', { type: 'number', value: b.rent ?? 0, step: 500, style: 'width:90px' }); rent.addEventListener('change', () => act({ type: 'setRent', id: b.id, rent: +rent.value }));
+  const rent = cashIn({ value: b.rent ?? 0, step: 500, style: 'width:90px' }); rent.addEventListener('change', () => act({ type: 'setRent', id: b.id, rent: +rent.value }));
   return h('div', null,
     h('div', { class: 'row', style: 'margin-bottom:6px' }, h('span', null, 'Asking rent per unit / month'), rent, h('span', { class: 'muted small' }, `${m.tenants.length}/${MALL_UNITS} units let · income ${money(income)}/month · condition ${m.cond}%`)),
     h('div', { class: 'note' }, 'Existing tenants keep their rent until their lease renews (every ' + MALL_LEASE + ' months). Tenants sell one branded product each; the mall gives them extra foot traffic and boosts the pull of their brand. Maintenance keeps the mall attractive.'),
@@ -778,7 +823,7 @@ function layoutTab(b: Building): HTMLElement {
     cfg = h('div', { class: 'cellcfg' }, h('b', null, 'Cell #' + (selCell + 1) + ' · export / dispatch'), h('div', { class: 'row' }, 'Exports', sel, pd ? null : h('span', { class: 'bad' }, '⚠ draw an arrow into it from a line, warehouse or import cell')),
       pd ? h('div', { class: 'note' }, 'Stock ' + num(q) + ' / ' + num(cap) + ' ' + pd.unit + ' · quality ' + (cell.stock?.q ?? 0).toFixed(0) + '. Filled monthly from linked lines (their spare capacity), warehouses (their stock) and import cells of this product. Pick it as the source in your other facilities and shops to transport it there.') : null,
       pd ? h('div', { class: 'row' }, h('span', { style: 'min-width:140px' }, 'Sell to everyone'), h('input', { type: 'checkbox', checked: cell.listPrice != null, onchange: (e: Event) => act({ type: 'setCell', id: b.id, cell: selCell, price: (e.target as HTMLInputElement).checked ? +ref.toFixed(2) : null }) }),
-        cell.listPrice != null ? numInput(cell.listPrice, p => act({ type: 'setCell', id: b.id, cell: selCell, price: p }), { step: 0.5, min: 0.01, style: 'width:80px' }) : null, h('span', { class: 'muted' }, 'ref ' + money2(ref))) : null,
+        cell.listPrice != null ? numInput(cell.listPrice, p => act({ type: 'setCell', id: b.id, cell: selCell, price: p }), { step: 0.5, min: 0.01, style: 'width:80px' }, true) : null, h('span', { class: 'muted' }, 'ref ' + money2(ref))) : null,
       pd ? h('div', { class: 'row' }, h('span', { style: 'min-width:140px' }, 'Sell to world market'), h('input', { type: 'checkbox', checked: !!cell.world, onchange: (e: Event) => act({ type: 'setWorldSell', id: b.id, cell: selCell, on: (e.target as HTMLInputElement).checked }) }), h('span', { class: 'muted' }, '~' + money2(worldPrice(v0 as any, cell.product!)) + ' for what nobody buys')) : null,
       pd ? exportShares(b, selCell, cell) : null,
       workerRow());
