@@ -3,7 +3,7 @@
 //             o oil field, e ore deposit, r road, u downtown, s suburb, p port dock.
 import type { GameState } from './types.js';
 import { rnd } from './engine.js';
-import { WORLD_W as WW, WORLD_H as WH, WORLD_SCALE } from './data.js';
+import { WORLD_W as WW, WORLD_H as WH, WORLD_SCALE, LENDERS, MEDIA } from './data.js';
 
 export { WW, WH, WORLD_SCALE };
 export interface Rail { a: number; b: number; tiles: number[] }
@@ -259,11 +259,38 @@ export function buildWorld(s: GameState) {
   // --- oil fields: five clusters of different sizes, placed after roads and railways so they never sit on a route; well away from cities (a city plus a 12-tile margin)
   { const railTiles = new Set<number>(); for (const r of rails) for (const v of r.tiles) railTiles.add(v);
     const farO = (i: number) => placed.every((p, k) => Math.hypot(p.x - (i % WW), p.y - ((i / WW) | 0)) > cities[k].radius * 1.4 + 12);
-    clusterSet('gft', [13, 10, 8, 6, 4], 'o', i => farO(i) && !railTiles.has(i), 8); } // roads are 'r' tiles, which the clusters never overwrite
+    clusterSet('gft', [13, 10, 8, 6, 4], 'o', i => farO(i) && !railTiles.has(i), 8);
+    clusterSet('g', [9, 7, 6, 5, 4], 'v', i => farO(i) && !railTiles.has(i), 7); // phosphate deposits on open grassland: phosphate mines (fertilizer is manure + phosphate rock)
+    clusterSet('a', [10, 8, 7, 6, 5, 4], 'k', () => true, 6); // offshore oil fields in the shallow sea: rigs can only stand on these
+    // hidden deposits: not on the map until a company's R&D lab finds them (state.deposits); each is placed like a visible cluster, then taken off the map again
+    s.deposits = []; let depId = 1;
+    const hide = (chars: string, sizes: number[], kind: string, allow: (i: number) => boolean, gap: number) => {
+      const snap = tiles.slice(); clusterSet(chars, sizes, '?', allow, gap);
+      const left = new Set<number>(); tiles.forEach((c, i) => { if (c === '?') left.add(i); });
+      for (const i of left) tiles[i] = snap[i];
+      while (left.size) { const first = left.values().next().value as number; const grp: number[] = []; const st = [first]; left.delete(first);
+        while (st.length) { const i = st.pop()!; grp.push(i); for (const [dx, dy] of DIRS) { const j = ((i / WW) | 0) * WW + (i % WW) + dx + dy * WW; if (left.delete(j)) st.push(j); } }
+        s.deposits!.push({ id: depId++, kind, tiles: grp, seen: [] }); }
+    };
+    hide('m', [8, 6, 5, 4], 'e', () => true, 6); hide('m', [6, 5, 4], 'c', () => true, 6); hide('m', [4, 3, 2], 'x', () => true, 6); hide('g', [6, 5, 4], 'v', i => farO(i) && !railTiles.has(i), 7);
+    hide('gft', [9, 7, 5], 'o', i => farO(i) && !railTiles.has(i), 8); hide('a', [6, 5, 4], 'k', () => true, 8); } // roads are 'r' tiles, which the clusters never overwrite
   // --- travel distance matrix (roads fast, ferries across sea)
   s.dist = cities.map(() => cities.map(() => 0));
   cities.forEach((_, a) => { const { dist } = dijkstra(tiles, centers[a], travelCost); cities.forEach((__, b) => { s.dist![a][b] = a === b ? 15 : Math.round(dist[centers[b]] * WORLD_SCALE); }); });
   for (const r of rails) for (const t of r.tiles) tiles[t] = 'i'; // railroad tiles: nothing can be built on them (a road they cross is cut by the track)
+  // institutions: every bank, newspaper, radio and TV station and the stock exchange has its own building in a big city (not buildable)
+  const inst: Record<number, { kind: 'bank' | 'media' | 'exchange'; id: string }> = {};
+  { const big = [...s.cities].filter(c => !c.town).sort((a, b) => b.pop - a.pop); const list = big.length ? big : s.cities;
+    const put = (city: { id: number }, kind: 'bank' | 'media' | 'exchange', id: string, ch: string) => {
+      const c0 = centers[city.id]; if (c0 == null) return; const cx = c0 % WW, cy = (c0 / WW) | 0; let best = -1, bd = 1e9;
+      for (let y = cy - 8; y <= cy + 8; y++) for (let x = cx - 8; x <= cx + 8; x++) { if (x < 1 || y < 1 || x >= WW - 1 || y >= WH - 1) continue; const i = y * WW + x; if (!'us'.includes(tiles[i]) || inst[i]) continue;
+        let crowded = false; for (let dy = -1; dy <= 1 && !crowded; dy++) for (let dx = -1; dx <= 1; dx++) if (inst[i + dy * WW + dx] || tiles[i + dy * WW + dx] === 'h') { crowded = true; break; }
+        if (crowded) continue; const d = Math.abs(Math.hypot(x - cx, y - cy) - 4) + rnd(s) * 3; if (d < bd) { bd = d; best = i; } }
+      if (best >= 0) { tiles[best] = ch; inst[best] = { kind, id }; }
+    };
+    put(list[0], 'exchange', 'stock', 'j');
+    LENDERS.forEach((l, i) => put(list[i % list.length], 'bank', l.id, 'y'));
+    MEDIA.forEach((m, j) => put(list[(j + 1) % list.length], 'media', m.id, 'z')); }
   for (const c of centers) tiles[c] = 'h'; // town hall / central square: nothing can be built here, shops around it get extra foot traffic
   // tile quality 00-99 (two digits per tile): forest density, farmland fertility, suburb services (everything else 5)
   const qn = fbm(s, WW, WH, 14, 3), qf = fbm(s, WW, WH, 5, 3); const qual: string[] = new Array(tiles.length);
@@ -277,7 +304,7 @@ export function buildWorld(s: GameState) {
       best = Math.max(0, 1 - bd); q = Math.max(0, Math.min(1, 0.55 * best + 0.3 * nz + (cities[bk].town ? 0 : 0.15))); }
     qual[i] = tiles[i] === 't' || tiles[i] === 'f' || tiles[i] === 'g' || tiles[i] === 's' ? String(Math.max(0, Math.min(99, Math.round(q * 99)))).padStart(2, '0') : '50';
   }
-  s.world = { v: 66, w: WW, h: WH, tiles: tiles.join(''), qual: qual.join(''), rails };
+  s.world = { v: 77, w: WW, h: WH, tiles: tiles.join(''), qual: qual.join(''), rails, inst };
 }
 
 export const nearestCity = (cities: { x: number; y: number }[], idx: number): number => {

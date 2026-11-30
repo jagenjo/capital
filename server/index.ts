@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensurePolitics } from '../shared/politics.js';
 import { createGame, addCompany, applyAction, processTurn, DEFAULT_SETTINGS, growthStatus, seedStarter } from '../shared/engine.js';
 import { submitAction, forecast } from '../shared/desk.js';
 import type { Settings, Action } from '../shared/types.js';
@@ -31,7 +32,7 @@ function flush() {
 }
 setInterval(flush, 2000);
 // Development policy: saves in an outdated/unreadable format are discarded (no archiving) and a fresh test game is created.
-const WORLD_VERSION = 66;
+const WORLD_VERSION = 77;
 function newGame(settings: Settings, pw = ''): GameRec {
   const salt = rid(8);
   return { id: rid(4), state: createGame(settings), players: [], gameSalt: salt, gameHash: pw ? hash(pw, salt) : null, nextTurnAt: Date.now() + settings.turnIntervalHours * 3600_000, paused: false, createdAt: Date.now() };
@@ -43,6 +44,7 @@ for (const f of fs.readdirSync(DATA)) {
   try {
     const g = JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8')) as GameRec;
     if (g.state?.world?.v !== WORLD_VERSION) throw new Error('outdated data structure');
+    ensurePolitics(g.state); // games saved before politics existed get their mayors now
     games.set(g.id, g);
   } catch (e) {
     dropped++; fs.unlinkSync(path.join(DATA, f)); console.log('Discarded invalid save ' + f + ': ' + (e as Error).message);
@@ -139,7 +141,7 @@ app.delete('/api/admin/games/:id', adminAuth, wrap((req, res) => { games.delete(
 // public
 app.get('/api/games/:id/world', wrap((req, res) => {
   const a = playerAuth(req); if (!a) return void res.status(401).json({ error: 'Not logged in' });
-  const w = a.g.state.world!; res.set('cache-control', 'private, no-cache'); res.json({ id: a.g.id, rev: w.rev ?? 0, w: w.w, h: w.h, tiles: w.tiles, qual: w.qual, rails: w.rails ?? [] });
+  const w = a.g.state.world!; res.set('cache-control', 'private, no-cache'); res.json({ id: a.g.id, rev: w.rev ?? 0, w: w.w, h: w.h, tiles: w.tiles, qual: w.qual, rails: w.rails ?? [], inst: w.inst ?? {} });
 }));
 app.get('/api/games', wrap((_req, res) => res.json([...games.values()].map(g => ({
   id: g.id, name: g.state.settings.name, date: g.state.finished ? 'finished' : undefined, turn: g.state.turn, players: g.players.length, maxPlayers: g.state.settings.maxPlayers,
@@ -163,6 +165,18 @@ app.post('/api/games/:id/join', wrap((req, res) => {
   g.players.push(p); g.state.news.push({ turn: g.state.turn, text: `${company.name} (${name}) enters the market.`, kind: 'info' }); save(g);
   res.json({ token: p.token });
 }));
+// a player whose company went bankrupt (or was taken over) starts a new one and carries on in the same game
+app.post('/api/games/:id/restart', wrap((req, res) => {
+  const a = playerAuth(req); if (!a) return void res.status(401).json({ error: 'Not logged in' });
+  const s = a.g.state; const old = s.companies.find(c => c.id === a.p.companyId);
+  if (s.finished) return void res.status(400).json({ error: 'The game is over' });
+  if (!old || !(old.bankrupt || old.mergedInto)) return void res.status(400).json({ error: 'Your company is still running' });
+  const b = req.body ?? {}; const base = String(b.companyName ?? '').trim().slice(0, 30);
+  const company = addCompany(s, { name: base || `${a.p.name} Corp. ${s.companies.filter(c => c.playerId === a.p.name).length + 1}`, playerId: a.p.name, portrait: old.portrait, color: /^#[0-9a-f]{6}$/i.test(b.color ?? '') ? b.color : undefined });
+  if (s.settings.starter !== false) seedStarter(s, company);
+  a.p.companyId = company.id; s.news.push({ turn: s.turn, text: `${company.name} (${a.p.name}) enters the market, starting over after the fall of ${old.name}.`, kind: 'info' }); save(a.g);
+  res.json({ view: buildView(a.g, company.id) });
+}));
 app.get('/api/games/:id/view', wrap((req, res) => {
   const a = playerAuth(req); if (!a) return void res.status(401).json({ error: 'Not logged in' });
   res.json(buildView(a.g, a.p.companyId));
@@ -184,7 +198,7 @@ app.get('/api/games/:id/tile/:idx', wrap((req, res) => {
   res.json({ turn: a.g.state.turn, growth: growthStatus(a.g.state as never, Number(req.params.idx)) });
 }));
 // the in-game console (Settings tab): cheat / debug commands for the player's own company
-const CONSOLE_HELP = ['/showmethemoney — adds $1,000,000 to your company', '/help — this list'];
+const CONSOLE_HELP = ['/help — this list']; // /showmethemoney works but is not listed
 app.post('/api/games/:id/console', wrap((req, res) => {
   const a = playerAuth(req); if (!a) return void res.status(401).json({ error: 'Not logged in' });
   const line = String(req.body?.command ?? '').trim().slice(0, 200); const [cmd] = line.toLowerCase().split(/\s+/);

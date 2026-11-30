@@ -13,7 +13,7 @@ function loginScreen() {
   pw.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   app.replaceChildren(h('div', { class: 'content' }, h('div', { class: 'panel col', style: 'max-width:380px;margin:60px auto' },
     h('h1', null, 'Capital — admin'), h('div', { class: 'note' }, 'Default password is "admin" unless the ADMIN_PASSWORD environment variable is set.'), pw,
-    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: go }, 'Log in'), h('a', { href: '/' }, 'Back to game')))));
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: go }, 'Log in'), h('a', { href: './' }, 'Back to game')))));
 }
 
 const field = (label: string, input: HTMLElement, hint = '') => [h('label', { class: 'muted' }, label), h('div', null, input, hint && h('span', { class: 'note', style: 'margin-left:8px' }, hint))];
@@ -94,7 +94,7 @@ async function panel() {
 
   app.replaceChildren(h('div', { class: 'content col' },
     h('div', { class: 'row' }, h('img', { src: asset('title/gameset.jpg'), style: 'height:60px;border:1px solid #bbb' }), h('h1', { style: 'margin:0' }, 'Capital — admin panel'), h('span', { class: 'grow' }),
-      h('a', { href: '/' }, '← Game'), langButton(panel), h('button', { onclick: () => { token = ''; sessionStorage.removeItem('capital.admin'); loginScreen(); } }, 'Log out')),
+      h('a', { href: './' }, '← Game'), langButton(panel), h('button', { onclick: () => { token = ''; sessionStorage.removeItem('capital.admin'); loginScreen(); } }, 'Log out')),
     createPanel, h('h2', null, `Games (${games.length})`), ...games.map(gameCard), suggestionsPanel(sugg), games.length === 0 && h('div', { class: 'muted' }, 'No games yet.')));
 }
 

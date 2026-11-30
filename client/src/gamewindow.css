@@ -134,3 +134,53 @@ button.mini.icon.on { background:#ffe9a0; border-color:#b89a2a }
 .pp.sqr { width:13px; height:13px; border-radius:2px; -webkit-mask:none; mask:none; background:#cfcbb8; } .pp.sqr.on { background:#2e8b3a; }
 
 .quad-grip { position:absolute; z-index:2; background:transparent; } .quad-grip:hover { background:rgba(31,78,140,.25); }
+/* newspaper: highlighted lead item in a busy section, and the strip of quiet sections */
+.np-sec p.np-hl, .np-sec .np-row.np-hl { font-size: 15px; font-weight: bold; line-height: 1.3; padding: 5px 8px; margin: 4px 0 8px; background: #e9e1c4; border-left: 4px solid #1c1a14; }
+.np-sec.np-multi p:not(.np-hl) { font-size: 12px; opacity: .92; }
+.np-quiet { grid-column: 1 / -1; border-right: none !important; background: #ece6cf; }
+.np-quiet .np-quietlist { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 16px; font-size: 12px; }
+/* a building card in My buildings: the manager's face and his first idea */
+.bcard .bc-idea { display: flex; gap: 8px; align-items: center; margin-top: 8px; padding-top: 6px; border-top: 1px solid #d6d0b8; font-size: 12px; line-height: 1.3; }
+/* HQ logo designer: a big panel over the screen. The drawing area clips everything (layers and gizmo) to its square. */
+.logo-modal { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 12px; }
+.logo-win { width: min(1240px, 98vw); height: min(900px, 96vh); display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; box-sizing: border-box; }
+.logo-win-head { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #b9b39a; padding-bottom: 6px; }
+.logo-win-body { flex: 1; min-height: 0; display: flex; gap: 14px; align-items: stretch; }
+.logo-win-layers { flex: none; width: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.logo-win-props { flex: 1; min-width: 260px; overflow-y: auto; padding-right: 6px; }
+.logo-stage { position: relative; flex: none; overflow: hidden; touch-action: none; border: 2px solid #8b856c; box-sizing: content-box;
+  background: repeating-conic-gradient(#e9e5d3 0 25%, #f7f4e6 0 50%) 0 0 / 20px 20px; }
+.logo-stage > svg { overflow: hidden !important; }
+.logo-win-layers svg, .logo-win-props svg { overflow: hidden; }
+
+/* ---- retro controls: sliders and scrollbars drawn like the rest of the window (paper, bevels, no rounded web look) ---- */
+input[type=range] { -webkit-appearance: none; appearance: none; height: 20px; margin: 0; padding: 0; background: transparent; cursor: pointer; vertical-align: middle; }
+input[type=range]:focus { outline: none; }
+/* the groove: sunk into the paper, with tick marks */
+input[type=range]::-webkit-slider-runnable-track { height: 8px; box-sizing: content-box; border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); border-radius: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 9px, rgba(60,56,40,.28) 9px 10px) 0 100% / 100% 3px no-repeat, #e4dfca; }
+input[type=range]::-moz-range-track { height: 8px; box-sizing: content-box; border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); border-radius: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 9px, rgba(60,56,40,.28) 9px 10px) 0 100% / 100% 3px no-repeat, #e4dfca; }
+/* the knob: a raised button with a grip line */
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 14px; height: 20px; margin-top: -4px; border: 2px solid; border-radius: 0; border-color: var(--hi) #5c5846 #5c5846 var(--hi);
+  background: linear-gradient(90deg, transparent 3px, var(--lo) 3px 4px, var(--hi) 4px 5px, transparent 5px) center / 100% 100% no-repeat, var(--paper); box-shadow: 1px 1px 0 rgba(0,0,0,.35); }
+input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 14px; height: 20px; border: 2px solid; border-radius: 0; border-color: var(--hi) #5c5846 #5c5846 var(--hi);
+  background: linear-gradient(90deg, transparent 3px, var(--lo) 3px 4px, var(--hi) 4px 5px, transparent 5px) center / 100% 100% no-repeat, var(--paper); box-shadow: 1px 1px 0 rgba(0,0,0,.35); }
+input[type=range]:hover::-webkit-slider-thumb { background-color: #e7e2cc; } input[type=range]:hover::-moz-range-thumb { background-color: #e7e2cc; }
+input[type=range]:active::-webkit-slider-thumb { border-color: #5c5846 var(--hi) var(--hi) #5c5846; box-shadow: none; } input[type=range]:active::-moz-range-thumb { border-color: #5c5846 var(--hi) var(--hi) #5c5846; box-shadow: none; }
+input[type=range]:focus-visible::-webkit-slider-thumb { outline: 1px dotted var(--ink); outline-offset: -4px; } input[type=range]:focus-visible::-moz-range-thumb { outline: 1px dotted var(--ink); outline-offset: -4px; }
+input[type=range]:disabled { opacity: .5; cursor: default; }
+
+/* scrollbars: a dithered channel, a raised thumb, and arrow buttons */
+*::-webkit-scrollbar { width: 16px; height: 16px; }
+*::-webkit-scrollbar-track { background: repeating-conic-gradient(var(--paper2) 0 25%, var(--paper) 0 50%) 0 0 / 4px 4px; }
+*::-webkit-scrollbar-thumb { background: var(--paper); border: 2px solid; border-color: var(--hi) #5c5846 #5c5846 var(--hi); border-radius: 0; box-shadow: 1px 1px 0 rgba(0,0,0,.3); min-height: 24px; min-width: 24px; }
+*::-webkit-scrollbar-thumb:hover { background: #e7e2cc; }
+*::-webkit-scrollbar-corner { background: var(--paper); }
+*::-webkit-scrollbar-button:single-button { display: block; width: 16px; height: 16px; background-color: var(--paper); background-repeat: no-repeat; background-position: center; border: 2px solid; border-color: var(--hi) #5c5846 #5c5846 var(--hi); box-sizing: border-box; }
+*::-webkit-scrollbar-button:single-button:active { border-color: #5c5846 var(--hi) var(--hi) #5c5846; }
+*::-webkit-scrollbar-button:single-button:vertical:decrement { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M4 2L7.5 6H.5z' fill='%231b1b18'/%3E%3C/svg%3E"); }
+*::-webkit-scrollbar-button:single-button:vertical:increment { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M4 6L.5 2h7z' fill='%231b1b18'/%3E%3C/svg%3E"); }
+*::-webkit-scrollbar-button:single-button:horizontal:decrement { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M2 4L6 .5v7z' fill='%231b1b18'/%3E%3C/svg%3E"); }
+*::-webkit-scrollbar-button:single-button:horizontal:increment { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M6 4L2 .5v7z' fill='%231b1b18'/%3E%3C/svg%3E"); }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-color: #c9c3aa #e4dfca; } } /* Firefox: colours only */

@@ -41,7 +41,7 @@
 <header>
   <h1>CAPITAL — TUTORIAL</h1>
   <p>A turn-based multiplayer business game. One turn = one month. Everything you need to build your first company.</p>
-  <a class="play" href="/">▶ Back to the game</a>
+  <a class="play" href="../">▶ Back to the game</a>
 </header>
 <div class="wrap">
 <nav>
@@ -50,7 +50,7 @@
   <b>The map</b>
   <a href="#map">Reading the map</a><a href="#tile">Tiles and land</a><a href="#cities">Cities and growth</a>
   <b>Buildings</b>
-  <a href="#farm">Farms and mines</a><a href="#factory">Factories</a><a href="#layout">Factory layouts</a><a href="#store">Retail stores</a><a href="#mybuildings">My buildings</a>
+  <a href="#politics">Politics and elections</a><a href="#farm">Farms and mines</a><a href="#rigs">Oil, ore and prospecting</a><a href="#research">R&amp;D: improving products</a><a href="#factory">Factories</a><a href="#layout">Factory layouts</a><a href="#store">Retail stores</a><a href="#mybuildings">My buildings</a>
   <b>Management</b>
   <a href="#desk">Desk and contracts</a><a href="#chain">Supply chain</a><a href="#market">Market</a><a href="#personnel">Personnel</a><a href="#finance">Finance</a><a href="#analytics">Analytics</a><a href="#stocks">Stock market</a><a href="#realestate">Real estate</a><a href="#ads">Advertising</a><a href="#rivals">Competitors</a><a href="#news">News and encyclopedia</a><a href="#settings">Settings and console</a>
   <b>Playing well</b>
@@ -69,7 +69,7 @@
   <h2>Joining a game</h2>
   <p>Open the home page. Enter your <b>name</b> and a personal <b>password</b> (3+ characters), a company name, a CEO portrait and a company colour, then press <b>Join / log in</b> on a game. The same name and password log you back in from any browser. If a game has a lock icon, type its game password too.</p>
   <figure><img src="img/login.png" alt="Home screen"><figcaption>The home screen: your player, the list of games, and the <b>Tutorial website</b> button that opens this page.</figcaption></figure>
-  <p>To create a game, use the <a href="/admin.html">admin panel</a> (default password <code>admin</code>). You can set the starting cash, the number of AI companies, game length, net-worth goal, turn interval and the <b>Starter business</b> option (a ready-made farm, factory and shop so you can watch the economy run from turn one).</p>
+  <p>To create a game, use the <a href="../admin.html">admin panel</a> (default password <code>admin</code>). You can set the starting cash, the number of AI companies, game length, net-worth goal, turn interval and the <b>Starter business</b> option (a ready-made farm, factory and shop so you can watch the economy run from turn one).</p>
 </section>
 
 <section id="screen">
@@ -77,7 +77,7 @@
   <figure><img src="img/map.png" alt="Main screen"><figcaption>Top bar, tab strip, and the four panels of the Map tab.</figcaption></figure>
   <ul>
     <li><b>Top bar</b>: your company, date and turn, cash, net worth, debt, time to the next automatic turn, and how many players are ready. <b>End turn</b> marks you ready; <b>Leave</b> returns to the home screen (your company stays).</li>
-    <li><b>Tab strip</b>: Map, Desk, My buildings, Supply chain, Market, Personnel, Finance, Analytics, Stock market, Real estate, Advertising, Competitors, News, Encyclopedia, Settings. Use the arrows at the ends when the window is narrow.</li>
+    <li><b>Tab strip</b>: Map, Desk, My buildings, Supply chain, Analytics, Market, Personnel, Finance, Stock market, Real estate, Advertising, Competitors, News, Encyclopedia, Settings. Use the arrows at the ends when the window is narrow.</li>
     <li><b>Map tab</b> has four panels: the world minimap (top left), the zoom view (top right), tile or company information (bottom left) and the actions for the selected tile or building (bottom right). Drag the grip in the centre to resize the panels; double-click it to reset.</li>
   </ul>
   <div class="tip">The game remembers the tile you last clicked and the map position, so you continue where you left off.</div>
@@ -135,6 +135,18 @@
   <p>The workforce is a <b>pool per city</b>. Wages rise when companies compete for workers. A building belongs to its nearest city (labour, wages and customers).</p>
 </section>
 
+<section id="politics">
+  <h2>Politics: mayors and elections</h2>
+  <p>Every city and town elects a <b>mayor</b> every 12 months, each in its own month. Click the <b>town hall</b> on the map to see the mayor's profile: party, age, how long he has been in office, when the next election is, and his <b>current interests</b>:</p>
+  <ul>
+    <li><b>Taxes</b>: a mayor who wants to cut taxes lowers the city's building tax and the profit tax of companies working there; one who wants to raise them does the opposite (up to ±40%). The Taxes line in the build panel shows the current rate.</li>
+    <li><b>Invest in companies</b>: from time to time the city puts money into a company that runs his favourite kind of business in the city (companies that backed him first).</li>
+    <li><b>Expand the city</b>: the city grows faster.</li>
+    <li><b>Infrastructure</b>: new roads, rail spurs and quays make shipping in and out of the city up to 25% cheaper at each end.</li>
+  </ul>
+  <p>Three months before the vote the <b>News</b> tab reports the candidates and a monthly <b>poll</b>. The town hall shows each candidate's interests and campaign funds. You can <b>fund a candidate's campaign</b> (minimum $5,000): money moves the polls. If your candidate wins you get a tax cut in that city for 12 months, bigger for bigger donations; if he loses, the money is gone. AI companies donate too.</p>
+</section>
+
 <section id="farm">
   <h2>Farms, mines and other raw producers</h2>
   <p>Select your building (click it on the map or in <b>My buildings</b>). A card with tabs appears at the lower right.</p>
@@ -149,6 +161,27 @@
   <figure><img src="img/farm-area.png" alt="Area tab"><figcaption><b>Area</b>: a farm covers a 7×7 area; buy the surrounding farmland tiles as expansions for +20% harvest per tile.</figcaption></figure>
   <figure><img src="img/farm-staff.png" alt="Staff tab"><figcaption><b>Staff</b>: workers and wage. Workers are shown as icons; assign a manager from Personnel to raise efficiency.</figcaption></figure>
   <figure><img src="img/farm-report.png" alt="Report tab"><figcaption><b>Report</b>: last month's production, sales, costs and result, with charts over time.</figcaption></figure>
+</section>
+
+<section id="rigs">
+  <h2>Oil, ore and prospecting</h2>
+  <p>Oil fields and ore deposits are marked on the map. Oil also lies in the shallow sea: an <b>offshore oil field</b> (dark blue tile with a derrick) takes an <b>oil rig</b>, which costs 2.5 times as much to build, 3 times as much to maintain and pays its crew 50% more than a land well. Rigs have no land around them to buy as expansions. Rigs can only stand on offshore oil fields, never on plain water.</p>
+  <p>Not every deposit is visible. Some iron, copper, rare ore, oil and offshore oil deposits are <b>hidden</b>. Build an <b>R&amp;D lab</b>, open its <b>Research</b> tab and set <i>Lab works on</i> to <b>Prospect</b> and the kind you want. The lab then spends $50,000 a month and, using its scientists' points, finds a new deposit after some months. The deposit appears on <b>your</b> map only: other companies cannot see it or build on it. While prospecting the lab does no product research.</p>
+</section>
+
+<section id="research">
+  <h2>R&amp;D: improving your products</h2>
+  <p>An <b>R&amp;D lab</b> works on one product at a time. In its <b>Research</b> tab choose the product and what to improve. Each aspect has its own 0-100 level per product, with diminishing returns:</p>
+  <table>
+    <tr><th>Aspect</th><th>Effect at level 100</th></tr>
+    <tr><td>Technology</td><td>The know-how to make a hi-tech product at all. A locked product can only be worked on as Technology; once it is known, the other aspects open up.</td></tr>
+    <tr><td>Quality</td><td>Better goods: higher quality of what you make and sell .</td></tr>
+    <tr><td>Productivity</td><td>+30% output from the same lines and crew.</td></tr>
+    <tr><td>Transportation</td><td>-40% shipping cost of the product.</td></tr>
+    <tr><td>Efficiency</td><td>-20% inputs per unit made and -15% maintenance in the facilities that make it.</td></tr>
+    <tr><td>Durability</td><td>-60% spoilage in storage, shops and transit.</td></tr>
+  </table>
+  <p>More scientists research faster. A lab can also be set to <b>prospect</b> for hidden deposits (see above), and its Report tab shows the progress points it makes each month.</p>
 </section>
 
 <section id="factory">
@@ -187,6 +220,7 @@
   <figure><img src="img/store.png" alt="Store"><figcaption>A retail store.</figcaption></figure>
   <h3>Shelves</h3>
   <figure><img src="img/store-shelves.png" alt="Shelves"><figcaption>Each shelf: choose a product, set the <b>Price</b>, the <b>Order/month</b>, and watch <b>Stock</b> and <b>Sold last month</b>. The ⇄ icon opens the list of suppliers.</figcaption></figure>
+  <p>A shop starts with <b>two shelves</b>; paying for the upgrade adds two more (four in all). Every good belongs to a <b>category</b> (Food, Living, Health, Technology, Machinery, Transportation, Materials, Energy, Raw materials, Ores, Agriculture). Shops only sell consumer goods, and each shop sells <b>one category</b>: the first product you shelve sets its type, and to change it you empty the shelves. Crops, ores, stone, chemicals, fuel and the like are not sold in shops; companies buy them from each other. A <b>supermarket</b> has six shelves and may only sell food and household goods: bread, dairy, meat, canned food, beverages, pastry, sugar, ultra-processed food, alcoholic drinks, cleaning and hygiene products.</p>
   <ul>
     <li><b>Price</b> shows the difference to the market reference price. Cheaper sells more, dearer earns more per unit.</li>
     <li><b>Order/month</b> is how many units the store buys from its supplier. If you order less than people want, it shows "unmet" demand.</li>
@@ -215,6 +249,7 @@
   <h2>Supply chain</h2>
   <figure><img src="img/tab-chain.png" alt="Supply chain"><figcaption>A diagram of your flows: fuel to the farm, grain to the bread line, bread to the shop.</figcaption></figure>
   <p>Nodes are production lines, farms, mines, shops and harbours. A link means goods flow along it. Hover a node to highlight its links, click it to open the building. A green note says "Every input has a source"; otherwise it points at missing links.</p>
+  <p><b>Finding where you lose money.</b> Each of your boxes is tinted by last month's margin (green healthy, amber thin, red losing) with the percentage in the corner; hover it for the figure. Goods passed between your own buildings count at the market price on both sides, so a farm that feeds your factory shows what it is worth and the factory pays for its inputs; the company total is unchanged. Links show the landed price per unit and, in red, the share that is hauling; the table underneath lists every link and flags the weakest one.</p>
 </section>
 
 <section id="market">
@@ -228,7 +263,7 @@
 <section id="personnel">
   <h2>Personnel</h2>
   <figure><img src="img/tab-personnel.png" alt="Personnel"><figcaption>Managers, advisors and candidates.</figcaption></figure>
-  <p>Candidates are hired by <b>sealed bids</b>: type a monthly salary and press <b>Bid</b>. When the turn is played the highest bid for each candidate wins and gets a contract of 12–24 months. <b>Managers</b> raise a building's efficiency, productivity and cut expenses. <b>Advisors</b> (market analyst, financial advisor, operations consultant, competitive intelligence) give you insights and the forecast.</p>
+  <p>Candidates are hired by <b>sealed bids</b>: type a monthly salary and press <b>Bid</b>. When the turn is played the highest bid for each candidate wins and gets a contract of 12–24 months. <b>Managers</b> raise a building's efficiency, productivity and cut expenses. <b>Advisors</b> (market analyst, financial advisor, operations consultant, competitive intelligence) give you insights and the forecast. Both kinds also suggest <b>ideas</b> to improve your facilities, listed under "Ideas from your team": hire more staff, buy more tiles, adjust a price, switch to a cheaper supplier, put an R&amp;D lab on a product, advertise. Click an idea to open the facility. Managers speak about the facility they run; advisors look across all of them in their field.</p>
 </section>
 
 <section id="finance">
@@ -245,6 +280,7 @@
   <h2>Analytics</h2>
   <figure><img src="img/tab-analytics.png" alt="Analytics"><figcaption>Income and expenses of last month, by category, building, product or city.</figcaption></figure>
   <p>Use it to find what makes money and what loses it, and to see profit after tax.</p>
+  <p><b>What changed since last month</b> sits at the top: a bridge from last month's profit to this month's through each line of the books (sales, purchases, transport, wages...), and the buildings that got better or worse with the likely reason (less produced, less sold, fewer deliveries). The same lines show at the end of the month in the summary panel.</p>
 </section>
 
 <section id="stocks">
@@ -314,8 +350,8 @@
   <p><b>My store shows unmet demand.</b> The shelf order is smaller than what customers want. Raise Order/month, or the supplier does not have enough stock.</p>
   <p><b>The city is not growing.</b> Select a tile: the Growth box shows which basic goods are not being sold there.</p>
   <p><b>Can I play from another computer?</b> Yes: use the same name and password on the home page.</p>
-  <p><b>Where is the encyclopedia of products and tiles?</b> In the game's Encyclopedia tab; <a href="/tiles.html">tiles.html</a> shows every map tile.</p>
-  <p style="margin-top:20px"><a class="play" style="background:#1f2d4a;color:#fff;border-color:#1f2d4a" href="/">▶ Back to the game</a></p>
+  <p><b>Where is the encyclopedia of products and tiles?</b> In the game's Encyclopedia tab; <a href="../tiles.html">tiles.html</a> shows every map tile.</p>
+  <p style="margin-top:20px"><a class="play" style="background:#1f2d4a;color:#fff;border-color:#1f2d4a" href="../">▶ Back to the game</a></p>
 </section>
 
 </main>

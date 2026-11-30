@@ -7,8 +7,9 @@ async function call(method: string, url: string, body?: unknown, headers: Record
 }
 export const api = {
   games: () => call('GET', '/api/games'),
+  restart: (id: string, token: string, companyName: string) => call('POST', `/api/games/${id}/restart`, { companyName }, { authorization: 'Bearer ' + token }) as Promise<{ view: View }>,
   join: (id: string, body: unknown) => call('POST', `/api/games/${id}/join`, body) as Promise<{ token: string }>,
-  world: (id: string, token: string) => call('GET', '/api/games/' + id + '/world', undefined, { authorization: 'Bearer ' + token }) as Promise<{ id: string; rev: number; w: number; h: number; tiles: string; qual?: string; rails: { a: number; b: number; tiles: number[] }[] }>,
+  world: (id: string, token: string) => call('GET', '/api/games/' + id + '/world', undefined, { authorization: 'Bearer ' + token }) as Promise<{ id: string; rev: number; w: number; h: number; tiles: string; qual?: string; inst?: Record<number, { kind: 'bank' | 'media' | 'exchange'; id: string }>; rails: { a: number; b: number; tiles: number[] }[] }>,
   view: (id: string, token: string) => call('GET', `/api/games/${id}/view`, undefined, { authorization: 'Bearer ' + token }) as Promise<View>,
   action: (id: string, token: string, a: Action) => call('POST', `/api/games/${id}/action`, a, { authorization: 'Bearer ' + token }) as Promise<{ ok: true; info?: string; view: View }>,
   tile: (id: string, token: string, idx: number) => call('GET', `/api/games/${id}/tile/${idx}`, undefined, { authorization: 'Bearer ' + token }) as Promise<{ turn: number; growth: ReturnType<typeof import('../../shared/engine.js').growthStatus> }>,

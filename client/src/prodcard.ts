@@ -66,11 +66,16 @@ export function suppliesBox(id: string, own?: Building): HTMLElement | null {
   const v = S.view!; const list = v.customers?.[id] ?? [];
   const open: string[] = []; if (own) { if (own.listPrice != null) open.push('everyone, at ' + money2(own.listPrice)); if (own.world) open.push('the world market'); for (const c of own.layout ?? []) { if (c.m === 'export' && c.product && c.listPrice != null) open.push(PRODUCTS[c.product].name + ' to everyone, at ' + money2(c.listPrice)); if (c.m === 'export' && c.product && c.world) open.push(PRODUCTS[c.product].name + ' to the world market'); } }
   if (!list.length && !open.length && !own) return null;
+  /** What this building delivered to one customer last month (units, in the unit of the goods). */
+  const served = (cid: string, p: ProductId) => h('td', { class: 'num', title: 'Delivered last month' }, own!.out?.[cid] ? h('b', null, num(own!.out[cid], 1) + ' ' + PRODUCTS[p].unit) : h('span', { class: 'muted' }, '0'));
+  const openServed = (txt: string) => { const r = own!.report; const n = txt.includes('world') ? r.soldWorld ?? 0 : r.soldCo ?? 0; const u = own!.product ? PRODUCTS[own!.product].unit : ''; return h('td', { class: 'num', title: txt.includes('world') ? 'Sold to the world market last month' : 'Sold to other companies last month, in all' }, n > 0 ? h('b', null, num(n, 1) + ' ' + u) : h('span', { class: 'muted' }, '0')); };
   return h('div', { class: 'col', style: 'gap:2px' }, h('div', { class: 'chartlabel' }, 'Supplies'),
     list.length || open.length ? h('table', { class: 'stats supplies' }, h('tbody', null,
       ...list.map(c => { const co = companyOf(c.owner);
         return h('tr', { class: 'clickable', title: 'Show on the map', onclick: () => { const t = [...v.buildings, ...v.others].find(x => x.id === c.id); if (t) { S.city = t.city; S.sel = t.idx; S.buildingId = v.buildings.some(x => x.id === t.id) ? t.id : null; S.render(); } } },
           h('th', null, h('span', { class: 'tag', style: 'background:' + (co?.color ?? '#888') }), ' ' + c.name + (c.owner === v.me.id ? '' : ' · ' + (co?.name ?? '?'))),
-          h('td', null, prodImg(c.product, 24, 16, 'margin-right:5px'), PRODUCTS[c.product].name + (c.how === 'contract' ? ' · contract' + (c.qty ? ' ' + num(c.qty) + '/mo' : '') : ''))); }),
-      ...open.map(o => h('tr', null, h('th', null, 'Open market'), h('td', null, 'sells to ' + o))))) : h('div', { class: 'note' }, 'Nobody takes goods from here yet: pick this facility as a source in a shop, a factory import cell, or offer a supply contract.'));
+          h('td', null, prodImg(c.product, 24, 16, 'margin-right:5px'), PRODUCTS[c.product].name + (c.how === 'contract' ? ' · contract' + (c.qty ? ' ' + num(c.qty) + '/mo' : '') : '')),
+          own ? served(c.id, c.product) : null); }),
+      ...open.map(o => h('tr', null, h('th', null, 'Open market'), h('td', null, 'sells to ' + o), own ? openServed(o) : null))),
+      own && list.length ? h('tfoot', null, h('tr', null, h('th', null, 'Delivered to the list, last month'), h('td'), h('td', { class: 'num' }, h('b', null, num(list.reduce((n, c) => n + (own.out?.[c.id] ?? 0), 0), 1) + ' ' + (own.product ? PRODUCTS[own.product].unit : 'units'))))) : null) : h('div', { class: 'note' }, 'Nobody takes goods from here yet: pick this facility as a source in a shop, a factory import cell, or offer a supply contract.'));
 }

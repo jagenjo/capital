@@ -1,4 +1,5 @@
 // Real estate: ready-built facilities for sale, cheaper than building new.
+import { goodsPick } from './goodspicker.js';
 import { BUILDINGS, PRODUCTS, PRODUCT_LIST, MALL_UNITS, MALL_MIN_BRAND, MALL_FITOUT, MALL_LEASE, type ProductId } from '../../shared/data.js';
 import { VACANT_LIFE, subsidyText } from '../../shared/engine.js';
 import type { Vacancy, MallInfo } from '../../shared/types.js';
@@ -37,7 +38,7 @@ export function realEstateScreen(): HTMLElement {
 export function rentControls(m: MallInfo): HTMLElement {
   const v = S.view!; const ok = PRODUCT_LIST.filter(p => p.kind === 'consumer' && v.me.brand[p.id] >= MALL_MIN_BRAND && !m.tenants.some(t => t.company === v.me.id && t.product === p.id));
   if (!ok.length) return h('span', { class: 'muted small' }, `You need a brand of at least ${MALL_MIN_BRAND} in a consumer good (advertising / branding studios) to open a unit.`);
-  const sel = h('select', null, ok.map(p => h('option', { value: p.id }, p.name + ' (brand ' + v.me.brand[p.id].toFixed(0) + ')')));
+  const sel = goodsPick(ok.map(p => p.id), ok[0].id, { label: p => '(brand ' + v.me.brand[p].toFixed(0) + ')' });
   const own = m.owner === v.me.id;
   return h('span', { class: 'row', style: 'gap:6px;display:inline-flex' }, sel, h('button', { class: 'primary', onclick: async () => {
     const r = await act({ type: 'rentUnit', id: m.id, product: sel.value as ProductId });

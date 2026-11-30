@@ -1,16 +1,43 @@
 // Static game data: products, building types, terrain. Shared by server engine and client UI.
 
 export type ProductId =
-  | 'grain' | 'livestock' | 'cotton' | 'corn' | 'vegetables' | 'fruits' | 'canned' | 'sugar' | 'beverages' | 'alcohol' | 'machinery' | 'ultrafood' | 'fabric' | 'shoes' | 'timber' | 'ore' | 'copper' | 'stone' | 'rare' | 'chemicals' | 'hygiene' | 'cleaning' | 'dairy' | 'pastry' | 'cmaterials' | 'buildings' | 'oil'
+  | 'grain' | 'livestock' | 'cotton' | 'corn' | 'vegetables' | 'fruits' | 'canned' | 'sugar' | 'beverages' | 'alcohol' | 'machinery' | 'ultrafood' | 'fabric' | 'shoes' | 'timber' | 'ore' | 'copper' | 'stone' | 'rare' | 'chemicals' | 'hygiene' | 'cleaning' | 'dairy' | 'pastry' | 'cmaterials' | 'oil'
   | 'steel' | 'components' | 'plastics' | 'electronics'
-  | 'bread' | 'meat' | 'furniture' | 'fuel' | 'clothing' | 'appliances' | 'computers' | 'cars'
-  | 'phones' | 'tvs' | 'pharma' | 'robotics'; // phones, tvs, pharma, robotics, computers and cars are hi-tech: a company must research them (R&D) before it can manufacture them
+  | 'bread' | 'meat' | 'furniture' | 'fuel' | 'clothing' | 'appliances' | 'computers' | 'cars' | 'trucks'
+  | 'phones' | 'tvs' | 'pharma' | 'robotics' | 'manure' | 'phosphate' | 'fertilizer'; // phones, tvs, pharma, robotics, computers and cars are hi-tech: a company must research them (R&D) before it can manufacture them
 
+/** What a good is, for people: shops sell only consumer goods (Food, Living, Health, Technology, Machinery, Transportation) and each shop sells one category. */
+export type Category = 'agri' | 'ores' | 'raw' | 'energy' | 'materials' | 'food' | 'living' | 'health' | 'technology' | 'machinery' | 'transport';
+export const CATEGORIES: { id: Category; name: string; desc: string }[] = [
+  { id: 'food', name: 'Food', desc: 'Bread, dairy, meat, canned food, pastry, sugar, drinks and processed food.' },
+  { id: 'living', name: 'Living', desc: 'Furniture, clothing, shoes, appliances, hygiene and cleaning products.' },
+  { id: 'health', name: 'Health', desc: 'Medicines.' },
+  { id: 'technology', name: 'Technology', desc: 'Computers, phones, televisions, electronics and robots.' },
+  { id: 'machinery', name: 'Machinery', desc: 'Industrial machinery.' },
+  { id: 'transport', name: 'Transportation', desc: 'Cars and trucks.' },
+  { id: 'materials', name: 'Materials', desc: 'Steel, plastics, chemicals, fabric, construction materials and components.' },
+  { id: 'energy', name: 'Energy', desc: 'Crude oil and fuel.' },
+  { id: 'raw', name: 'Raw materials', desc: 'Timber and stone.' },
+  { id: 'ores', name: 'Ores', desc: 'Iron, copper, rare ores and phosphate rock.' },
+  { id: 'agri', name: 'Agriculture', desc: 'Crops, livestock, manure and fertilizer.' },
+];
+export const CATEGORY_NAME = Object.fromEntries(CATEGORIES.map(c => [c.id, c.name])) as Record<Category, string>;
+/** The category of every good. */
+export const CATEGORY_OF: Record<ProductId, Category> = {
+  grain: 'agri', corn: 'agri', cotton: 'agri', livestock: 'agri', vegetables: 'agri', fruits: 'agri', manure: 'agri', fertilizer: 'agri',
+  ore: 'ores', copper: 'ores', rare: 'ores', phosphate: 'ores', timber: 'raw', stone: 'raw', oil: 'energy', fuel: 'energy',
+  steel: 'materials', plastics: 'materials', chemicals: 'materials', fabric: 'materials', cmaterials: 'materials', components: 'materials',
+  bread: 'food', dairy: 'food', pastry: 'food', canned: 'food', beverages: 'food', alcohol: 'food', ultrafood: 'food', meat: 'food', sugar: 'food',
+  furniture: 'living', clothing: 'living', shoes: 'living', appliances: 'living', hygiene: 'living', cleaning: 'living', pharma: 'health',
+  computers: 'technology', phones: 'technology', tvs: 'technology', electronics: 'technology', robotics: 'technology', machinery: 'machinery', cars: 'transport', trucks: 'transport',
+};
 export interface ProductDef {
   id: ProductId;
   name: string;
+  category: Category;
   kind: 'raw' | 'intermediate' | 'consumer';
   recipe: Partial<Record<ProductId, number>>; // inputs per output unit
+  alt?: Partial<Record<ProductId, number>>;    // a second way to make it (a line uses it when its arrows bring these inputs instead)
   cap: number;          // units per line per month
   workers: number;      // workers per line
   rawPrice?: number;    // base price for raw goods
@@ -27,7 +54,7 @@ export interface ProductDef {
 
 export const BASE_WAGE = 2400;
 
-type RawDef = Omit<ProductDef, 'basePrice' | 'depth'>;
+type RawDef = Omit<ProductDef, 'basePrice' | 'depth' | 'category'>;
 const defs: RawDef[] = [
   { id: 'grain', name: 'Grain', kind: 'raw', recipe: {}, cap: 300, workers: 6, rawPrice: 110, spoil: 0.03, unit: 't' },
   { id: 'corn', name: 'Corn', kind: 'raw', recipe: {}, cap: 320, workers: 6, rawPrice: 95, spoil: 0.03, unit: 't' },
@@ -39,13 +66,16 @@ const defs: RawDef[] = [
   { id: 'copper', name: 'Copper ore', kind: 'raw', recipe: {}, cap: 400, workers: 8, rawPrice: 140, spoil: 0, unit: 't' },
   { id: 'stone', name: 'Stone', kind: 'raw', recipe: {}, cap: 500, workers: 8, rawPrice: 55, spoil: 0, unit: 't' },
   { id: 'rare', name: 'Rare ores', kind: 'raw', recipe: {}, cap: 250, workers: 10, rawPrice: 260, spoil: 0, unit: 't' },
+  { id: 'manure', name: 'Manure', kind: 'raw', recipe: {}, cap: 150, workers: 0, rawPrice: 22, spoil: 0.06, unit: 't' }, // a by-product of livestock farms
+  { id: 'phosphate', name: 'Phosphate rock', kind: 'raw', recipe: {}, cap: 400, workers: 8, rawPrice: 70, spoil: 0, unit: 't' },
   { id: 'oil', name: 'Crude oil', kind: 'raw', recipe: {}, cap: 800, workers: 8, rawPrice: 60, spoil: 0, unit: 'bbl' },
 
+  { id: 'fertilizer', name: 'Fertilizer', kind: 'intermediate', recipe: { manure: 1, phosphate: 0.5 }, cap: 250, workers: 8, spoil: 0.01, unit: 't' }, // manure mixed with phosphate rock
   { id: 'steel', name: 'Steel', kind: 'intermediate', recipe: { ore: 2 }, cap: 200, workers: 12, spoil: 0, photo: 'method/steel.jpg', unit: 't' },
   { id: 'components', name: 'Components', kind: 'intermediate', recipe: { copper: 1.5 }, cap: 200, workers: 10, spoil: 0, photo: 'method/elecomp.jpg', unit: 'lot' },
   { id: 'cmaterials', name: 'Construction materials', kind: 'intermediate', recipe: { timber: 1, stone: 2 }, cap: 250, workers: 10, spoil: 0, unit: 't' },
   { id: 'chemicals', name: 'Chemicals', kind: 'intermediate', recipe: { rare: 1 }, cap: 200, workers: 12, spoil: 0, unit: 't' },
-  { id: 'sugar', name: 'Sugar', kind: 'intermediate', recipe: { corn: 2 }, cap: 250, workers: 8, spoil: 0, unit: 't' },
+  { id: 'sugar', name: 'Sugar', kind: 'consumer', recipe: { corn: 2 }, cap: 250, workers: 8, demandPerK: 1.2, spoil: 0, unit: 't' }, // also an ingredient of pastry, drinks and processed food
   { id: 'fabric', name: 'Fabric', kind: 'intermediate', recipe: { cotton: 1.5 }, cap: 250, workers: 10, spoil: 0, unit: 't' },
   { id: 'plastics', name: 'Plastics', kind: 'intermediate', recipe: { oil: 1.5 }, cap: 250, workers: 10, spoil: 0, unit: 't' },
   { id: 'electronics', name: 'Electronics', kind: 'intermediate', recipe: { components: 1, plastics: 1 }, cap: 150, workers: 12, spoil: 0, unit: 'lot' },
@@ -60,16 +90,16 @@ const defs: RawDef[] = [
   { id: 'ultrafood', name: 'Ultra-processed food', kind: 'consumer', recipe: { dairy: 1, chemicals: 1, meat: 1, sugar: 1 }, cap: 180, workers: 12, demandPerK: 1.6, spoil: 0.03, photo: 'method/icecream.jpg', unit: 't' },
   { id: 'meat', name: 'Packaged meat', kind: 'consumer', recipe: { livestock: 1 }, cap: 150, workers: 8, demandPerK: 2.4, spoil: 0.2, unit: 't' },
   { id: 'furniture', name: 'Furniture', kind: 'consumer', recipe: { timber: 2 }, cap: 120, workers: 10, demandPerK: 1.2, spoil: 0, unit: 'set' },
-  { id: 'fuel', name: 'Fuel', kind: 'consumer', recipe: { oil: 1 }, cap: 400, workers: 8, demandPerK: 6.0, spoil: 0.01, unit: 'kbbl' },
+  { id: 'fuel', name: 'Fuel', kind: 'intermediate', recipe: { oil: 1 }, cap: 400, workers: 8, spoil: 0.01, unit: 'kbbl' }, // not sold in shops: farms burn it, and it can be sold to other companies
   { id: 'clothing', name: 'Clothing', kind: 'consumer', recipe: { fabric: 2 }, cap: 300, workers: 12, demandPerK: 2.0, spoil: 0, unit: 'lot' },
   { id: 'appliances', name: 'Appliances', kind: 'consumer', recipe: { steel: 1, plastics: 1 }, cap: 100, workers: 12, demandPerK: 1.0, spoil: 0, unit: 'unit' },
   { id: 'computers', name: 'Computers', kind: 'consumer', recipe: { electronics: 2, plastics: 1 }, cap: 60, workers: 14, demandPerK: 0.6, spoil: 0, photo: 'method/computer.jpg', unit: 'unit', research: 90 },
   { id: 'machinery', name: 'Industrial machinery', kind: 'consumer', recipe: { steel: 1, chemicals: 1, plastics: 1, components: 1 }, cap: 60, workers: 16, demandPerK: 0.25, spoil: 0, unit: 'unit' },
-  { id: 'buildings', name: 'Buildings', kind: 'consumer', recipe: { cmaterials: 2, steel: 1 }, cap: 30, workers: 16, demandPerK: 0.25, spoil: 0, unit: 'unit' },
   { id: 'hygiene', name: 'Hygiene products', kind: 'consumer', recipe: { chemicals: 1 }, cap: 250, workers: 10, demandPerK: 3.0, spoil: 0.02, unit: 'lot' },
   { id: 'cleaning', name: 'Cleaning products', kind: 'consumer', recipe: { chemicals: 1, plastics: 1 }, cap: 250, workers: 10, demandPerK: 2.2, spoil: 0.01, unit: 'lot' },
   { id: 'shoes', name: 'Shoes', kind: 'consumer', recipe: { fabric: 1, plastics: 1 }, cap: 150, workers: 12, demandPerK: 1.6, spoil: 0, unit: 'lot' },
-  { id: 'cars', name: 'Cars', kind: 'consumer', recipe: { steel: 4, plastics: 2, electronics: 1 }, cap: 40, workers: 18, demandPerK: 0.3, spoil: 0, unit: 'car', research: 140 },
+  { id: 'cars', name: 'Cars', kind: 'consumer', recipe: { steel: 4, plastics: 2, electronics: 1, machinery: 1 }, cap: 40, workers: 18, demandPerK: 0.3, spoil: 0, unit: 'car', research: 140 },
+  { id: 'trucks', name: 'Trucks', kind: 'consumer', recipe: { steel: 6, plastics: 2, electronics: 1, machinery: 1 }, cap: 8, workers: 20, demandPerK: 0.12, spoil: 0, unit: 'truck', research: 150 },
   // hi-tech goods: locked until researched
   { id: 'phones', name: 'Mobile phones', kind: 'consumer', recipe: { electronics: 1, plastics: 1 }, cap: 120, workers: 14, demandPerK: 0.9, spoil: 0, unit: 'lot', research: 80 },
   { id: 'tvs', name: 'Televisions', kind: 'consumer', recipe: { electronics: 1, steel: 0.5, plastics: 1 }, cap: 80, workers: 12, demandPerK: 0.7, spoil: 0, unit: 'unit', research: 70 },
@@ -79,14 +109,15 @@ const defs: RawDef[] = [
 
 /** The picture atlas of all products (client/public/assets/atlas/products.png): a grid of equal cells without padding, one fixed slot per product.
  *  A product's slot is its index in ATLAS_ORDER: NEW PRODUCTS GO AT THE END, never in the middle. Free slots are left empty for them.
+ *  A removed product leaves '' in its place (an empty slot), so the pictures after it keep their slots.
  *  The atlas image is now drawn by hand: NAME_ONLY lists the products whose cell is still just a framed name (remove a product from it once its cell has a picture).
  *  `npm run atlas` rebuilds a generated atlas from the `photo` fields and would overwrite the hand-made image, so it needs --force. */
 export const ATLAS = { cols: 8, rows: 8, cellW: 150, cellH: 120, file: 'atlas/products.png' } as const;
-export const NAME_ONLY: ProductId[] = ['machinery', 'buildings', 'hygiene', 'cleaning', 'cars', 'phones', 'tvs', 'pharma', 'robotics', 'vegetables', 'canned', 'fruits'];
-export const ATLAS_ORDER: ProductId[] = ['grain', 'corn', 'cotton', 'livestock', 'timber', 'ore', 'copper', 'stone', 'rare', 'oil',
+export const NAME_ONLY: ProductId[] = ['machinery', 'hygiene', 'cleaning', 'cars', 'phones', 'tvs', 'pharma', 'robotics', 'vegetables', 'canned', 'fruits', 'manure', 'phosphate', 'fertilizer', 'trucks'];
+export const ATLAS_ORDER: (ProductId | '')[] = ['grain', 'corn', 'cotton', 'livestock', 'timber', 'ore', 'copper', 'stone', 'rare', 'oil',
   'steel', 'components', 'cmaterials', 'chemicals', 'sugar', 'fabric', 'plastics', 'electronics',
-  'bread', 'dairy', 'pastry', 'beverages', 'alcohol', 'ultrafood', 'meat', 'furniture', 'fuel', 'clothing', 'appliances', 'computers', 'machinery', 'buildings', 'hygiene', 'cleaning', 'shoes', 'cars',
-  'phones', 'tvs', 'pharma', 'robotics', 'vegetables', 'canned', 'fruits']; // new products go at the END
+  'bread', 'dairy', 'pastry', 'beverages', 'alcohol', 'ultrafood', 'meat', 'furniture', 'fuel', 'clothing', 'appliances', 'computers', 'machinery', 'hygiene', 'cleaning', 'shoes', 'cars',
+  'phones', 'tvs', 'pharma', 'robotics', 'vegetables', 'canned', 'fruits', 'manure', 'phosphate', 'fertilizer', 'trucks']; // new products go at the END
 
 export const PRODUCTS: Record<ProductId, ProductDef> = {} as any;
 export const PRODUCT_LIST: ProductDef[] = [];
@@ -101,15 +132,15 @@ function build(id: ProductId): ProductDef {
     basePrice = Math.round((inputs + labour * 1.7) * 100) / 100;
     if (basePrice > 100) basePrice = Math.round(basePrice);
   }
-  return (PRODUCTS[id] = { ...d, basePrice, depth });
+  return (PRODUCTS[id] = { ...d, category: CATEGORY_OF[id], basePrice, depth });
 }
 for (const d of defs) PRODUCT_LIST.push(build(d.id));
 export const CONSUMER_PRODUCTS = PRODUCT_LIST.filter(p => p.kind === 'consumer');
 
-export type BuildingType = 'farm' | 'forest' | 'mine' | 'copper' | 'quarry' | 'rare' | 'oil' | 'factory' | 'store' | 'supermarket' | 'rd' | 'mall';
+export type BuildingType = 'farm' | 'forest' | 'mine' | 'copper' | 'quarry' | 'rare' | 'phosmine' | 'oil' | 'factory' | 'store' | 'supermarket' | 'rd' | 'mall' | 'hq' | 'depot';
 // World tile types: d deep sea, a shallow sea, g grass, f farmland, t forest, m mountain,
 // o oil field, e ore deposit, r road, u downtown, s suburb, p port dock.
-export type Terrain = 'd' | 'a' | 'g' | 'f' | 't' | 'm' | 'o' | 'e' | 'c' | 'x' | 'r' | 'u' | 'l' | 's' | 'w' | 'p' | 'h' | 'i';
+export type Terrain = 'd' | 'a' | 'g' | 'f' | 't' | 'm' | 'o' | 'e' | 'c' | 'x' | 'r' | 'u' | 'l' | 's' | 'w' | 'p' | 'h' | 'i' | 'k' | 'y' | 'z' | 'j' | 'v';
 export const WORLD_W = 400, WORLD_H = 240;
 export const WORLD_SCALE = 2.5; // tile -> legacy map units used for travel distances
 
@@ -133,22 +164,28 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   rare: { type: 'rare', name: 'Rare ore mine', cost: 320000, terrain: ['x'], products: ['rare'], maintPct: 1.0, color: '#8e5ab8', letter: 'R', photo: 'pict/f_mine.jpg', desc: 'Digs rare ores out of the mountains.' },
   quarry: { type: 'quarry', name: 'Quarry', cost: 220000, terrain: ['m'], products: ['stone'], maintPct: 1.0, color: '#9aa3ad', letter: 'Q', photo: 'pict/f_mine.jpg', desc: 'Cuts stone out of the rock: on any mountain.' },
   copper: { type: 'copper', name: 'Copper mine', cost: 250000, terrain: ['c'], products: ['copper'], maintPct: 1.0, color: '#b87333', letter: 'C', photo: 'pict/f_mine.jpg', desc: 'Digs copper ore out of the hills.' },
-  oil: { type: 'oil', name: 'Oil well', cost: 300000, terrain: ['o'], products: ['oil'], maintPct: 1.0, color: '#2c2c2c', letter: 'O', photo: 'pict/f_oil.jpg', desc: 'Pumps crude oil.' },
+  phosmine: { type: 'phosmine', name: 'Phosphate mine', cost: 230000, terrain: ['v'], products: ['phosphate'], maintPct: 1.0, color: '#c9b458', letter: 'P', photo: 'pict/f_mine.jpg', desc: 'Digs phosphate rock out of a phosphate deposit: fertilizer factories mix it with manure.' },
+  oil: { type: 'oil', name: 'Oil well', cost: 300000, terrain: ['o', 'k'], products: ['oil'], maintPct: 1.0, color: '#2c2c2c', letter: 'O', photo: 'pict/f_oil.jpg', desc: 'Pumps crude oil. Built on an oil field, or as an oil rig on an offshore oil field at sea: rigs cost 2.5 times as much to build and far more to run.' },
   factory: { type: 'factory', name: 'Factory', cost: 400000, terrain: ['g', 't', 's', 'w', 'u', 'l'], maintPct: 1.0, color: '#c0504d', letter: 'X', photo: 'pict/f_fact.jpg', desc: 'Turns inputs into intermediate or consumer goods.' },
   supermarket: { type: 'supermarket', name: 'Supermarket', cost: 600000, terrain: ['u', 'l', 's', 'w'], maintPct: 0.9, color: '#2f9e8f', letter: 'M', photo: 'pict/f_reta.jpg', desc: 'A big food and household store: dairy, bread, meat, pastry, beverages, alcoholic drinks, cleaning and hygiene products. Sells to the people living in the 5×5 area around it.' },
   store: { type: 'store', name: 'Retail store', cost: 250000, terrain: ['u', 'l', 's', 'w'], maintPct: 0.9, color: '#4a7fc0', letter: 'S', photo: 'pict/f_reta.jpg', desc: 'Sells consumer goods to the city population.' },
   mall: { type: 'mall', name: 'Shopping mall', cost: 1500000, terrain: ['u', 'l', 's'], maintPct: 0.8, color: '#b0508c', letter: 'C', photo: 'pict/f_reta.jpg', desc: 'A shopping centre with 8 units that you rent out to other companies (or use yourself). Tenants sell one branded product each and enjoy extra foot traffic.' },
+  depot: { type: 'depot', name: 'Truck depot', cost: 180000, terrain: ['g', 'f', 't', 's', 'w', 'u', 'l'], maintPct: 1.0, color: '#6b7f3a', letter: 'T', photo: 'pict/f_fact.jpg', desc: 'A yard for your own trucks: buy trucks and refrigerated trucks, then choose "Own trucks" as the carrier of supply links that start or end within 30 tiles. Cheaper per unit than hired hauliers, but trucks, drivers and upkeep cost every month.' },
+  hq: { type: 'hq', name: 'Company HQ', cost: 900000, terrain: ['u', 'l', 's'], maintPct: 0.5, color: '#c9a227', letter: 'H', photo: 'pict/f_rd.jpg', desc: 'Your company headquarters (only one): design your own logo, rename the company and lobby the town halls. Its staff also make the company a more attractive employer.' },
   rd: { type: 'rd', name: 'R&D lab', cost: 350000, terrain: ['u', 'l', 's', 'g'], maintPct: 0.7, color: '#8a5fb5', letter: 'R', photo: 'pict/f_rd.jpg', desc: 'Researches better quality for one product.' },
 };
 /** The facility picture atlas (client/public/assets/atlas/facilities.png), laid out like the product one: a slot is the index in FACILITY_ORDER (new types go at the END).
  *  Types in FACILITY_NAME_ONLY have no picture of their own yet and show a framed name. `npm run atlas -- facilities --force` regenerates it from `photo` (overwrites hand-made art). */
 export const FACILITY_ATLAS = { cols: 8, rows: 8, cellW: 150, cellH: 120, file: 'atlas/facilities.png' } as const;
-export const FACILITY_ORDER: BuildingType[] = ['farm', 'forest', 'mine', 'copper', 'quarry', 'rare', 'oil', 'factory', 'store', 'supermarket', 'rd', 'mall'];
-export const FACILITY_NAME_ONLY: BuildingType[] = ['copper', 'quarry', 'rare', 'supermarket', 'mall'];
+export const FACILITY_ORDER: BuildingType[] = ['farm', 'forest', 'mine', 'copper', 'quarry', 'rare', 'oil', 'factory', 'store', 'supermarket', 'rd', 'mall', 'phosmine', 'hq', 'depot'];
+export const FACILITY_NAME_ONLY: BuildingType[] = ['copper', 'quarry', 'rare', 'supermarket', 'mall', 'phosmine', 'hq', 'depot'];
 
 /** Definition of a placed building: supermarkets are stores flagged `super`. */
-export const defOf = (b: { type: BuildingType; super?: boolean }) => BUILDINGS[b.super ? 'supermarket' : b.type];
-export const RAW_FOR_BUILDING: Record<string, ProductId[]> = { farm: ['grain', 'corn', 'vegetables', 'fruits', 'livestock', 'cotton'], forest: ['timber'], mine: ['ore'], copper: ['copper'], quarry: ['stone'], rare: ['rare'], oil: ['oil'] };
+/** Oil rigs: oil wells built on an offshore oil field. They cost 2.5 times as much to build; the rig's upkeep and wages are far higher too. */
+export const offshoreMult = (t: string) => t === 'k' ? 2.5 : 1;
+export const RIG_MAINT = 3, RIG_WAGES = 1.5;
+export const defOf = (b: { type: BuildingType; super?: boolean; off?: boolean }) => b.off ? { ...BUILDINGS[b.type], name: 'Oil rig', desc: 'An oil well at sea: dear to build and to operate.' } : BUILDINGS[b.super ? 'supermarket' : b.type];
+export const RAW_FOR_BUILDING: Record<string, ProductId[]> = { farm: ['grain', 'corn', 'vegetables', 'fruits', 'livestock', 'cotton'], forest: ['timber'], mine: ['ore'], copper: ['copper'], quarry: ['stone'], rare: ['rare'], phosmine: ['phosphate'], oil: ['oil'] };
 
 export const TERRAIN_INFO: Record<Terrain, { name: string; color: string; price: number }> = {
   d: { name: 'Deep sea', color: '#1d4f8a', price: 0 },
@@ -169,16 +206,40 @@ export const TERRAIN_INFO: Record<Terrain, { name: string; color: string; price:
   p: { name: 'Port', color: '#7a5a3a', price: 0 },
   i: { name: 'Railroad', color: '#2b2b30', price: 0 },
   h: { name: 'Town hall', color: '#d9c98a', price: 0 },
+  k: { name: 'Offshore oil field', color: '#2b3566', price: 0 },
+  v: { name: 'Phosphate deposit', color: '#cbb86a', price: 30000 },
+  y: { name: 'Bank', color: '#8fa0b8', price: 0 },
+  z: { name: 'Media house', color: '#b8a08f', price: 0 },
+  j: { name: 'Stock exchange', color: '#9db8a0', price: 0 },
 };
 
+/** Experience: the longer a farm or factory has been making a good, the better it gets at it: +0.5% output per month, up to +20% (40 months). */
+export const EXP_RATE = 0.005, EXP_MAX = 0.2;
+export const expBonus = (b: { exp?: Partial<Record<string, number>> }, p: string | null | undefined): number => p ? Math.min(EXP_MAX, (b.exp?.[p] ?? 0) * EXP_RATE) : 0;
+/** What an R&D lab can improve about a product (each aspect has its own 0-100 level per product and company). Quality is the company's tech level for the product. */
+export type Aspect = 'technology' | 'quality' | 'productivity' | 'transportation' | 'efficiency' | 'durability';
+export const ASPECTS: Record<Aspect, { name: string; desc: string }> = {
+  technology: { name: 'Technology', desc: 'The know-how to make the product at all: a hi-tech product must be developed first, before anything else about it can be improved.' },
+  quality: { name: 'Quality', desc: 'Better goods: higher quality of what you make and sell.' },
+  productivity: { name: 'Productivity', desc: 'Up to +30% output from the same lines and crew.' },
+  transportation: { name: 'Transportation', desc: 'Up to -40% shipping cost of the product (sturdier packing, better loads).' },
+  efficiency: { name: 'Efficiency', desc: 'Up to -20% inputs per unit made and -15% maintenance in the facilities that make it.' },
+  durability: { name: 'Durability', desc: 'Up to -60% spoilage of the product in storage, shops and transit.' },
+};
+export const ASPECT_ORDER: Aspect[] = ['technology', 'quality', 'productivity', 'transportation', 'efficiency', 'durability'];
+export const ASPECT_FX = { productivity: 0.3, transportation: 0.4, efficiency: 0.2, maintenance: 0.15, durability: 0.6 };
+/** Prospecting: an R&D lab set to search for deposits spends this much a month, and needs about PROSPECT_NEED points (scientists x 0.15 a month) per find. */
+export const PROSPECT_COST = 50000, PROSPECT_NEED = 14;
+export const PROSPECT_KINDS: Record<string, string> = { e: 'Iron ore', c: 'Copper ore', x: 'Rare ores', v: 'Phosphate', o: 'Oil on land', k: 'Oil at sea' };
 export const MAX_LINES = 8;
 export const MAX_AUTO = 5;
 /** Hiring above the required headcount still helps: each extra worker counts OVERSTAFF_BONUS of a normal one, up to OVERSTAFF_CAP × the requirement. */
 export const OVERSTAFF_CAP = 2, OVERSTAFF_BONUS = 0.5;
 export const MAX_STORE_SIZE = 5;
-export const STORE_SLOTS = 6;
-/** The six goods a supermarket carries (one shelf each). */
-export const SUPER_PRODUCTS: ProductId[] = ['bread', 'dairy', 'meat', 'pastry', 'beverages', 'alcohol', 'ultrafood', 'canned', 'cleaning', 'hygiene'];
+/** A shop starts with START_SLOTS shelves; paying SHELF_UPGRADE_COST adds the rest, up to STORE_SLOTS. A supermarket has SUPER_SLOTS shelves from the start. */
+export const START_SLOTS = 2, STORE_SLOTS = 4, SUPER_SLOTS = 6, SHELF_UPGRADE_COST = 75_000;
+/** The goods a supermarket may sell (food, drinks, cleaning and hygiene): its shelves are filled in this order and nothing else can be put on them. */
+export const SUPER_PRODUCTS: ProductId[] = ['bread', 'dairy', 'meat', 'canned', 'beverages', 'pastry', 'sugar', 'ultrafood', 'alcohol', 'cleaning', 'hygiene'];
 export const IMPORT_MARKUP = 1.35;
 export const IMPORT_QUALITY = 35;
 export const NPC_SHARE_MARKUP = 1.12;
@@ -240,13 +301,13 @@ export const ARTICLE_MAX = 400;   // characters
 export const MEDIA_CANCEL_MONTHS = 2; // cancelling early costs this many months of fee
 
 /** Operating supplies some facilities burn while they work (units per unit produced): farms run tractors on fuel. Without them they work by hand at 40% output. */
-export const SUPPLIES: Partial<Record<BuildingType, Partial<Record<ProductId, number>>>> = { farm: { fuel: 0.05 } };
+export const SUPPLIES: Partial<Record<BuildingType, Partial<Record<ProductId, number>>>> = { farm: { fuel: 0.05, fertilizer: 0.03 } };
 export const SUPPLY_HAND = 0.4;
 /** Store decoration: money spent adds decoration points (DECOR_COST per point, per size step of the store); the level fades DECOR_FADE a month and, at 100, adds DECOR_BRAND brand points a month to every product on the shelves. */
 export const DECOR_COST = 2500, DECOR_FADE = 0.04, DECOR_BRAND = 2.4, DECOR_ATTRACT = 0.3; // at 100 decoration a shop attracts 30% more customers
 /** Land in cities costs LOT_PER_PERSON dollars per inhabitant of the tile (twice the people, twice the price); building anywhere pays BUILD_TAX of land + construction to the city. */
 export const LOT_PER_PERSON = 12, LOT_MIN = 4000, BUILD_TAX = 0.04;
-export const BUILD_TURNS: Record<BuildingType, number> = { farm: 1, forest: 1, mine: 2, copper: 2, quarry: 2, rare: 2, oil: 2, factory: 1, store: 1, supermarket: 1, rd: 1, mall: 3 };
+export const BUILD_TURNS: Record<BuildingType, number> = { farm: 1, forest: 1, mine: 2, copper: 2, quarry: 2, rare: 2, phosmine: 2, oil: 2, factory: 1, store: 1, supermarket: 1, rd: 1, mall: 3, hq: 2, depot: 1 };
 
 /** The people portraits (client/public/assets/atlas/people.png): one atlas of equal square cells, portrait n at slot n (numbering from 0; new portraits go in the free slots, raise
  *  PORTRAIT_COUNT when you add some). Build it from assets/person/NN.png with `npm run peopleatlas`; the page people.html shows every cell. */
@@ -257,8 +318,8 @@ export const PORTRAIT_COUNT = 72;
  *  `npm run atlas -- terrain --force` regenerates it from TERRAIN_PHOTO (overwrites hand-made art). */
 export const TERRAIN_PHOTO: Record<Terrain, string> = {
   u: 'urban.jpg', l: 'urban2.jpg', h: 'urban.jpg', s: 'suburb.jpg', w: 'suburb2.jpg', g: 'l_grass.jpg', f: 'f_farm.jpg', t: 'f_fore.jpg', m: 'l_hill2.jpg', e: 'f_mine.jpg', c: 'f_mine.jpg', x: 'f_mine.jpg', o: 'f_oil.jpg',
-  a: 'l_sea.jpg', d: 'l_sea2.jpg', r: 'l_grass2.jpg', p: 'f_sea2.jpg', i: 'l_grass2.jpg',
+  a: 'l_sea.jpg', d: 'l_sea2.jpg', r: 'l_grass2.jpg', p: 'f_sea2.jpg', i: 'l_grass2.jpg', k: 'f_oil.jpg', y: 'urban.jpg', z: 'urban.jpg', j: 'urban2.jpg', v: 'f_mine.jpg',
 };
 export const TERRAIN_ATLAS = { cols: 8, rows: 8, cellW: 150, cellH: 120, file: 'atlas/terrain.png' } as const;
-export const TERRAIN_ORDER: Terrain[] = ['d', 'a', 'g', 'f', 't', 'm', 'o', 'e', 'c', 'x', 'l', 'u', 'r', 's', 'w', 'p', 'h', 'i']; // road = slot 12 (col 5, row 2): the highway photo
-export const TERRAIN_NAME_ONLY: Terrain[] = ['i'];
+export const TERRAIN_ORDER: Terrain[] = ['d', 'a', 'g', 'f', 't', 'm', 'o', 'e', 'c', 'x', 'l', 'u', 'r', 's', 'w', 'p', 'h', 'i', 'k', 'y', 'z', 'j', 'v']; // road = slot 12 (col 5, row 2): the highway photo
+export const TERRAIN_NAME_ONLY: Terrain[] = []; // every tile type has its picture in the atlas now

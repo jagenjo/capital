@@ -1,7 +1,7 @@
 // The "desk": sealed orders for contested actions, monthly decision cards, supply contracts and the end-turn forecast.
 import { PRODUCTS, BUILDINGS, type ProductId } from './data.js';
 import type { GameState, Company, Building, Action, Order, Card, Contract, Ledger } from './types.js';
-import { applyAction, rnd, cityWage, capacity, factoryPollution, POLLUTION_R, netWorth, processTurn, haulCost, cityTile, overdraftLimit, fmtMoney, treasury, addStock, idle, salePool, poolQty, takePool } from './engine.js';
+import { aspectMult, buildingResult, applyAction, rnd, cityWage, capacity, factoryPollution, POLLUTION_R, netWorth, processTurn, haulCost, cityTile, overdraftLimit, fmtMoney, treasury, addStock, idle, salePool, poolQty, takePool } from './engine.js';
 import { nearestCity, WORLD_SCALE } from './world.js';
 
 type Res = { ok: true; info?: string } | { error: string };
@@ -9,6 +9,26 @@ const err = (e: string): Res => ({ error: e });
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const marketPrice = (s: GameState, p: ProductId) => PRODUCTS[p].basePrice * (s.market[p]?.idx ?? 1);
 const company = (s: GameState, id: string) => s.companies.find(c => c.id === id);
+// ---- friendliness: how much each AI company likes everybody else (-100 hostile .. +100 allied). It grows with contracts honoured and falls with broken ones and with rivalry.
+export const FRIEND_DECAY = 0.04, FRIEND_RIVAL = 0.4;
+export const friendOf = (ai: Company | undefined, toId: string) => ai?.isAI ? ai.friend?.[toId] ?? 0 : 0;
+export function addFriend(ai: Company | undefined, toId: string, d: number) { if (!ai?.isAI || !toId || toId === 'npc' || toId === ai.id) return; const f = (ai.friend ??= {}); f[toId] = Math.round(clamp((f[toId] ?? 0) + d, -100, 100) * 10) / 10; }
+/** Products a company makes or puts on its shelves. */
+function productsOf(s: GameState, id: string): Set<ProductId> {
+  const out = new Set<ProductId>();
+  for (const b of Object.values(s.buildings)) { if (b.owner !== id || b.building) continue;
+    if (b.type === 'store') b.slots.forEach(x => { if (x.product) out.add(x.product); }); else if (b.type === 'factory') b.layout?.forEach(x => { if ((x.m === 'line' || x.m === 'export') && x.product) out.add(x.product); }); else if (b.type !== 'rd' && b.product) out.add(b.product); }
+  return out;
+}
+/** Once a month: friendliness fades back towards neutral, and every product an AI shares with another company (they compete for the same buyers) costs a little. */
+export function friendshipTick(s: GameState) {
+  const mine = new Map<string, Set<ProductId>>(); const prods = (id: string) => { let m = mine.get(id); if (!m) mine.set(id, m = productsOf(s, id)); return m; };
+  for (const ai of s.companies) { if (!ai.isAI || ai.bankrupt || ai.local) continue;
+    for (const o of s.companies) { if (o.isAI || o.bankrupt || o.id === ai.id) continue;
+      const f = ai.friend?.[o.id] ?? 0; if (f) addFriend(ai, o.id, -f * FRIEND_DECAY);
+      const a = prods(ai.id); let n = 0; for (const p of prods(o.id)) if (a.has(p)) n++;
+      if (n) addFriend(ai, o.id, -n * FRIEND_RIVAL); } }
+}
 const say = (c: Company | undefined, s: GameState, text: string) => { c?.news.push({ turn: s.turn, text }); };
 
 // ================================================================ 1. sealed orders
@@ -206,7 +226,7 @@ export function contractAction(s: GameState, cid: string, a: Action): Res {
     const b = s.buildings[a.building ?? ''];
     if (k.seller === cid) { if (!sellerOk(b, cid, k.product)) return err('Choose one of your facilities that makes ' + PRODUCTS[k.product].name); k.from = b!.id; }
     else { if (!buyerOk(b, cid, k.product)) return err('Choose a store, or a factory with an import cell for ' + PRODUCTS[k.product].name); k.dest = b!.id; }
-    k.status = 'active'; k.turn = s.turn; say(p, s, `${c.name} accepted your supply contract for ${PRODUCTS[k.product].name.toLowerCase()}.`);
+    addFriend(p, cid, 2); k.status = 'active'; k.turn = s.turn; say(p, s, `${c.name} accepted your supply contract for ${PRODUCTS[k.product].name.toLowerCase()}.`);
     return { ok: true, info: k.id };
   }
   if (a.type === 'cancelContract') {
@@ -216,7 +236,7 @@ export function contractAction(s: GameState, cid: string, a: Action): Res {
     const fee = Math.round(k.penalty * k.qty * Math.min(3, k.months)); const other = company(s, k.seller === cid ? k.buyer : k.seller);
     if (c.cash - fee < -overdraftLimit(s, c)) return err(`Breaking the contract costs ${fmtMoney(fee)}`);
     c.cash -= fee; if (other) { other.cash += fee; say(other, s, `${c.name} broke the ${PRODUCTS[k.product].name.toLowerCase()} contract and paid you ${fmtMoney(fee)} compensation.`); }
-    k.status = 'broken'; k.ended = s.turn; k.brokenBy = cid; return { ok: true };
+    k.status = 'broken'; k.ended = s.turn; k.brokenBy = cid; addFriend(other, cid, -12); return { ok: true };
   }
   return err('Bad action');
 }
@@ -228,13 +248,13 @@ export function contractSource(s: GameState, cid: string, product: ProductId, so
 export function aiAnswerContracts(s: GameState) {
   for (const k of [...(s.contracts ?? [])]) {
     if (k.status !== 'offer') continue; const ai = company(s, k.to); if (!ai?.isAI) { if (s.turn - k.turn > 3) { s.contracts = s.contracts!.filter(x => x !== k); say(company(s, k.proposer), s, `Your supply contract offer for ${PRODUCTS[k.product].name.toLowerCase()} expired.`); } continue; }
-    const mp = marketPrice(s, k.product); const mine = Object.values(s.buildings).filter(b => b.owner === ai.id);
+    const mp = marketPrice(s, k.product); const fr = friendOf(ai, k.proposer) / 100 * 0.06; const mine = Object.values(s.buildings).filter(b => b.owner === ai.id);
     let ok = false;
-    if (k.seller === ai.id) { const b = mine.find(b => sellerOk(b, ai.id, k.product) && capacity(b) * 0.7 >= k.qty); if (b && k.price >= mp * 1.02) { k.from = b.id; ok = true; } }
-    else { const b = mine.find(b => buyerOk(b, ai.id, k.product) && (b.type === 'factory' || b.slots.some(x => x.product === k.product))); if (b && k.price <= mp * 0.97) { k.dest = b.id; ok = true;
+    if (k.seller === ai.id) { const b = mine.find(b => sellerOk(b, ai.id, k.product) && capacity(b) * 0.7 >= k.qty); if (b && k.price >= mp * (1.02 - fr)) { k.from = b.id; ok = true; } }
+    else { const b = mine.find(b => buyerOk(b, ai.id, k.product) && (b.type === 'factory' || b.slots.some(x => x.product === k.product))); if (b && k.price <= mp * (0.97 + fr)) { k.dest = b.id; ok = true;
       const src = 'contract:' + k.id; if (b.type === 'store') b.slots.filter(x => x.product === k.product).forEach(x => { x.source = src; }); else b.layout?.forEach(x => { if (x.m === 'import' && x.product === k.product) x.source = src; }); } }
     const p = company(s, k.proposer);
-    if (ok) { k.status = 'active'; k.turn = s.turn; say(p, s, `${ai.name} signed your supply contract for ${PRODUCTS[k.product].name.toLowerCase()}.`); }
+    if (ok) { addFriend(ai, k.proposer, 2); k.status = 'active'; k.turn = s.turn; say(p, s, `${ai.name} signed your supply contract for ${PRODUCTS[k.product].name.toLowerCase()}.`); }
     else { s.contracts = s.contracts!.filter(x => x !== k); say(p, s, `${ai.name} turned down your supply contract for ${PRODUCTS[k.product].name.toLowerCase()} (price or volume does not suit them).`); }
   }
 }
@@ -249,7 +269,7 @@ export function settleContracts(s: GameState) {
     const fromOk = !!from && from.owner === seller.id;
     if (k.buyer === 'npc' && fromOk) { // the distributor collects
       const pool = salePool(from!, k.product); const n = Math.min(k.qty - k.delivered, poolQty(pool)); if (n > 0) {
-        const tr = n * haulCost(s, k.product, from!.idx, cityTile(s, s.cities[k.city ?? from!.city])); const rev = n * k.price;
+        const tr = n * haulCost(s, k.product, from!.idx, cityTile(s, s.cities[k.city ?? from!.city])) * aspectMult(seller, 'transportation', k.product); const rev = n * k.price;
         takePool(pool, n); seller.cash += rev - tr; seller.ledger.revenue += rev; seller.ledger.transport += tr; from!.report.revenue += rev; from!.report.sold += n; from!.report.soldCo = (from!.report.soldCo ?? 0) + n; k.delivered += n; }
     }
     const left = Math.max(0, k.qty - k.delivered);
@@ -258,8 +278,12 @@ export function settleContracts(s: GameState) {
       if (sellerShort > 0.5) { const f = Math.round(sellerShort * k.penalty); seller.cash -= f; seller.ledger.purchases += f; if (buyer) { buyer.cash += f; buyer.ledger.revenue += f; } say(seller, s, `Contract shortfall: ${Math.round(sellerShort)} ${pn} not delivered — penalty ${fmtMoney(f)}.`); if (buyer) say(buyer, s, `${seller.name} delivered ${Math.round(sellerShort)} ${pn} short: you received ${fmtMoney(f)} in penalties.`); }
       if (buyer && buyerShort > 0.5) { const f = Math.round(buyerShort * k.penalty); buyer.cash -= f; buyer.ledger.purchases += f; seller.cash += f; seller.ledger.revenue += f; say(buyer, s, `You did not collect ${Math.round(buyerShort)} ${pn} under your contract with ${seller.name} — penalty ${fmtMoney(f)}. Set the contract as the source of a shelf or import cell.`); say(seller, s, `${buyer.name} did not collect ${Math.round(buyerShort)} ${pn}: you received ${fmtMoney(f)}.`); }
     }
+    // the AI side of the deal remembers how the player behaved: a month fully honoured earns goodwill, a shortfall costs it
+    const aiS = seller.isAI ? seller : undefined, aiB = buyer?.isAI ? buyer : undefined;
+    if (buyer && aiB && !seller.isAI) addFriend(aiB, seller.id, left <= 0.5 ? 1.5 : -2.5);
+    if (aiS && buyer && !buyer.isAI) addFriend(aiS, buyer.id, left <= 0.5 ? 1.5 : -1.5);
     k.lastDelivered = Math.round(k.delivered); k.delivered = 0; k.months--;
-    if (k.months <= 0) { k.status = 'done'; k.ended = s.turn; say(seller, s, `Your ${pn} supply contract has ended.`); say(buyer, s, `Your ${pn} supply contract has ended.`); }
+    if (k.months <= 0) { if (aiB && !seller.isAI) addFriend(aiB, seller.id, 4); if (aiS && buyer && !buyer.isAI) addFriend(aiS, buyer.id, 4); k.status = 'done'; k.ended = s.turn; say(seller, s, `Your ${pn} supply contract has ended.`); say(buyer, s, `Your ${pn} supply contract has ended.`); }
   }
 }
 
@@ -306,7 +330,7 @@ export function forecast(s: GameState, cid: string): Forecast | { error: string 
   const nw1 = netWorth(t, c);
   return {
     turn: s.turn, cash0: c0.cash, cash: Math.round(c0.cash + est('cash', c.cash - c0.cash)), netWorth0: nw0, netWorth: Math.round(nw0 + est('nw', nw1 - nw0)), ledger: led,
-    buildings: bs.map(b => ({ id: b.id, name: b.name, produced: est(b.id + 'p', b.report.produced), sold: est(b.id + 's', b.report.sold), revenue: est(b.id + 'r', b.report.revenue), result: est(b.id + 'x', b.report.revenue - b.report.purchases - b.report.wages - b.report.maint), note: b.report.note ?? '', idle: !!b.building || (b.strikeUntil ?? -1) >= s.turn })),
+    buildings: bs.map(b => ({ id: b.id, name: b.name, produced: est(b.id + 'p', b.report.produced), sold: est(b.id + 's', b.report.sold), revenue: est(b.id + 'r', b.report.revenue), result: est(b.id + 'x', buildingResult(b.report)), note: b.report.note ?? '', idle: !!b.building || (b.strikeUntil ?? -1) >= s.turn })),
     events: c.news.filter(n => n.turn === s.turn).map(n => n.text).filter(notices), warnings: warnings.filter(notices).slice(0, 30),
     advisor: { name: adv.name, spec: adv.spec, skill: adv.skill, error: err },
   };

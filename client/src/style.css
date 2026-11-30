@@ -84,7 +84,7 @@ canvas.chart { image-rendering:auto; }
 .adchip { display:inline-flex; align-items:center; white-space:nowrap; background:#2a3a5c; color:#fff; padding:2px 7px; margin-right:4px; font-size:12px } .adchip .ico { margin-right:4px }
 .areachip { margin:4px 0; padding:4px 8px; background:#fbf6dd; border:1px solid #d9c96a; font-size:12px }
 .costtoggle { display:block; margin:4px 0; font-size:12px } .costtoggle input { margin-right:4px }
-.turnpanel { position:fixed; top:64px; right:14px; width:290px; background:#fbfaf3; border:2px solid #2a3a5c; box-shadow:0 4px 16px rgba(0,0,0,.35); padding:8px 10px; z-index:50; font-size:12px } .turnpanel table { width:100%; border-collapse:collapse; margin-top:6px } .turnpanel td { padding:2px 0 } .turnpanel tr.sub td:first-child { padding-left:14px; color:#666 } .turnpanel tr.sub td { font-size:11px } .turnpanel tr.tot td { border-top:1px solid #bbb; font-weight:bold; padding-top:4px }
+.turnpanel { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(560px, calc(100vw - 24px)); max-height:calc(100vh - 24px); overflow:auto; background:#fbfaf3; border:2px solid #2a3a5c; box-shadow:0 8px 30px rgba(0,0,0,.45); padding:10px 14px; z-index:50; font-size:13px } .turnpanel table { width:100%; border-collapse:collapse; margin-top:8px } .turnpanel th { font-size:11px; color:#666; font-weight:600; text-align:left; padding:2px 0; border-bottom:1px solid #bbb } .turnpanel th.num { text-align:right } .turnpanel td { padding:3px 0 } .turnpanel td.num { text-align:right; padding-left:12px; white-space:nowrap } .turnpanel tr.sub td:first-child { padding-left:14px; color:#666 } .turnpanel tr.sub td { font-size:12px } .turnpanel tr.tot td { border-top:1px solid #bbb; font-weight:bold; padding-top:5px }
 
 .xgrid { display:grid; gap:2px; flex:none }
 .xcell { position:relative; width:46px; height:46px; cursor:pointer; box-sizing:border-box; border:1px solid rgba(0,0,0,.25) }
@@ -237,3 +237,21 @@ table.supplies th { width:55%; font-weight:600; }
 .sc-head select { flex:none !important; width:150px; max-width:100%; } .sc-head { align-items:flex-start; }
 
 .portraits .pimg.sel { border-color:var(--accent) !important; }
+
+/* goods picker */
+button.gpick { display: inline-flex; align-items: center; gap: 2px; min-width: 150px; max-width: 280px; padding: 3px 8px; text-align: left; font: inherit; background: #fff; border: 2px inset #8a8470; cursor: pointer; }
+button.gpick .gcaret { margin-left: auto; padding-left: 8px; color: #666; }
+.gpanel { position: fixed; z-index: 60; background: #f3f0e0; border: 2px solid #5b563f; box-shadow: 0 6px 22px rgba(0,0,0,.45); padding: 8px; }
+.gpanel .gfilter { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
+.gpanel .glist { overflow-y: auto; }
+.gpanel .gtitle { margin: 6px 0 3px; padding: 2px 6px; background: #cbc5ab; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: .05em; color: #3a3727; }
+.gpanel .ggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 3px; }
+.gpanel .gitem { display: flex; align-items: center; gap: 6px; padding: 3px 6px; cursor: pointer; border: 1px solid transparent; }
+.gpanel .gitem:hover { background: #dfe8f6; border-color: #3f66a8; }
+.gpanel .gitem.cur { background: #cfe0f7; font-weight: bold; }
+.gpanel .gitem.off { opacity: .5; cursor: not-allowed; }
+.gpanel .gmade { flex: none; color: #2e7d46; display: inline-flex; margin-left: -2px; } .gpanel .gmade.theirs { color: #c2611a; } .gpanel .gmade svg { width: 14px; height: 14px; }
+.gpanel .gitem.off:hover { background: none; border-color: transparent; }
+
+/* simple modal */
+.modal { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; }

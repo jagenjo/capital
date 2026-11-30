@@ -1,14 +1,21 @@
 // "Selected tile configuration" for an owned building: compact tabbed panel.
 type Kid = Node | string | number | null | undefined | false;
+import { hqCompanyTab, hqLogoTab, hqLobbyTab } from './hq.js';
+import { pie } from './analytics.js';
+import { pcol } from './chain.js';
+import { transportTab, fleetTab, logiCtx, goToSource } from './transport.js';
+import { linkCost } from '../../shared/logistics.js';
 import { personImg } from './prodimg.js';
 import { tr } from './i18n.js';
-import { SUPER_PRODUCTS, TERRAIN_INFO, type Terrain, OVERSTAFF_CAP, OVERSTAFF_BONUS, SUPPLIES, SUPPLY_HAND, DECOR_COST, DECOR_FADE, DECOR_BRAND, DECOR_ATTRACT, BUILDINGS, defOf, PRODUCTS, PRODUCT_LIST, MAX_LINES, MAX_AUTO, MAX_STORE_SIZE, MODULES, FAC_GRID, MALL_UNITS, MALL_MIN_BRAND, MALL_LEASE, type ProductId, type ModuleType } from '../../shared/data.js';
+import { expBonus, ASPECTS, ASPECT_ORDER, PROSPECT_COST, PROSPECT_KINDS, SUPER_PRODUCTS, STORE_SLOTS, SHELF_UPGRADE_COST, CATEGORY_NAME, TERRAIN_INFO, type Terrain, OVERSTAFF_CAP, OVERSTAFF_BONUS, SUPPLIES, SUPPLY_HAND, DECOR_COST, DECOR_FADE, DECOR_BRAND, DECOR_ATTRACT, BUILDINGS, defOf, PRODUCTS, PRODUCT_LIST, MAX_LINES, MAX_AUTO, MAX_STORE_SIZE, MODULES, FAC_GRID, MALL_UNITS, MALL_MIN_BRAND, MALL_LEASE, type ProductId, type ModuleType } from '../../shared/data.js';
 import { prodImg, hasPhoto } from './prodimg.js';
 import { productCard, suppliesBox } from './prodcard.js';
-import { tilePop, shopReach, requiredWorkers, capacity, slotCapacity, moduleStats, layoutIssues, cellWarnings, isLinked, linkKey, flowsTo, canFlow, incoming, outgoing, cellNeed, adj8, linkable, staffFactor, staffCap, whCap, impCap, exportCap, lineCap, effortFx, staffRatio, EFFORT_MIN, EFFORT_MAX, cellCandidates, gridN, worldPrice, worldVolume, isUnlocked, canResearch, researchOf, UNLOCK_RATE } from '../../shared/engine.js';
-import type { Building } from '../../shared/types.js';
+import { goodsPick } from './goodspicker.js';
+import { openSell, sellEstimate } from './sell.js';
+import { areaDemand, shopCategory, MANURE_PER_HEAD, usesSupply, LABOR_R, sciBonus, aspectMult, aspectLevel, tilePop, shopReach, requiredWorkers, capacity, slotCapacity, moduleStats, layoutIssues, cellWarnings, isLinked, linkKey, flowsTo, canFlow, incoming, outgoing, cellNeed, adj8, linkable, staffFactor, staffCap, whCap, impCap, exportCap, lineCap, effortFx, staffRatio, EFFORT_MIN, EFFORT_MAX, cellCandidates, gridN, worldPrice, worldVolume, isUnlocked, canResearch, researchOf, UNLOCK_RATE, buildingResult } from '../../shared/engine.js';
+import type { Building, LayoutCell, ExportAlloc } from '../../shared/types.js';
 import { areaPopSplit, TASTE, areaR, superBonus, superGoods, SUPER_MIN_GOODS, SUPER_BONUS_PER_GOOD, areaInfo, AREA_R, EXPAND_TYPES, EXPAND_BONUS, expansionIssue, lotPrice, haulCost, haulPath, cityTile, HAUL_RAIL, HAUL_ROAD, HAUL_OFF } from '../../shared/engine.js';
-import { h, money, money2, num, cls, asset, crisp } from './util.js';
+import { h, money, money2, num, cls, asset, crisp, toast } from './util.js';
 import { S, act, companyOf } from './state.js';
 import { icon } from './icons.js';
 import { rentControls } from './realestate.js';
@@ -25,7 +32,7 @@ const numInput = (value: number, onchange: (v: number) => void, attrs: Record<st
 function sourceSelect(b: Building, product: ProductId, current: string, onchange: (v: string) => void, market = false) {
   const v = S.view!; const pd = PRODUCTS[product];
   const ctx = { cities: v.cities, world: S.world! };
-  const transport = (fromTile: number) => haulCost(ctx, product, fromTile, b.idx);
+  const lc = logiCtx(); const transport = (fromTile: number) => linkCost(lc, b, product, fromTile, aspectMult(v.me, 'transportation', product)).unit; // by the carrier chosen for this product (Transport tab)
   const path = (fromTile: number) => ' (path ' + num(haulPath(ctx, fromTile, b.idx)) + ')';
   const tileOf = (id: string) => [...v.buildings, ...v.others].find(o => o.id === id.split('#')[0])?.idx ?? b.idx;
   const sel = h('select', { style: 'max-width:270px', class: current ? '' : 'nosrc' }, h('option', { value: '' }, '⚠ select a source'));
@@ -41,6 +48,8 @@ function sourceSelect(b: Building, product: ProductId, current: string, onchange
   const own = v.buildings.filter(o => o.product === product && o.id !== b.id && o.type !== 'store' && o.type !== 'rd' && o.type !== 'factory') // a factory ships only from its export cells
     .map(o => h('option', { value: o.id, selected: current === o.id }, o.name + ' (' + v.cities[o.city].name + '): internal + transport ' + money2(transport(o.idx)) + path(o.idx) + ' · stock ' + num(o.stock.qty)));
   if (own.length) sel.append(h('optgroup', { label: 'Your factories' }, own));
+  const ownBy = v.buildings.filter(o => o.by?.product === product && o.id !== b.id).map(o => h('option', { value: o.id + '#by', selected: current === o.id + '#by' }, o.name + ' by-product (' + v.cities[o.city].name + '): internal + transport ' + money2(transport(o.idx)) + path(o.idx) + ' · stock ' + num(o.by!.stock.qty)));
+  if (ownBy.length) sel.append(h('optgroup', { label: 'Your by-products' }, ownBy));
   const ownEx = v.buildings.flatMap(o => (o.layout ?? []).map((c, i) => ({ o, c, i })).filter(x => x.c.m === 'export' && x.c.product === product && x.o.id !== b.id))
     .map(({ o, c, i }) => h('option', { value: o.id + '#' + i, selected: current === o.id + '#' + i }, o.name + ' export cell #' + (i + 1) + ' (' + v.cities[o.city].name + '): internal + transport ' + money2(transport(o.idx)) + path(o.idx) + ' · stock ' + num(c.stock?.qty ?? 0)));
   if (ownEx.length) sel.append(h('optgroup', { label: 'Your export cells' }, ownEx));
@@ -52,23 +61,25 @@ function sourceSelect(b: Building, product: ProductId, current: string, onchange
   return sel;
 }
 
-function productSelect(ids: ProductId[], current: ProductId, onchange: (p: ProductId) => void, gate = false) {
+function productSelect(ids: ProductId[], current: ProductId, onchange: (p: ProductId) => void, gate = false, b?: Building) {
   const me = S.view!.me; // gate: hi-tech goods you have not researched yet cannot be picked
-  const s = h('select', null, ids.map(p => { const lock = !isUnlocked(me, p); return h('option', { value: p, selected: p === current, disabled: gate && lock }, (lock ? '🔒 ' : '') + PRODUCTS[p].name); }));
+  const s = goodsPick(ids, current, { city: b?.city, disabled: p => gate && !isUnlocked(me, p) ? 'needs research' : false, label: p => !isUnlocked(me, p) ? '🔒' : b && expBonus(b, p) > 0 ? '+' + Math.round(expBonus(b, p) * 100) + '% experience (' + (b.exp?.[p] ?? 0) + ' mo)' : '' });
   s.addEventListener('change', () => { const p = s.value as ProductId; s.value = current; onchange(p); });
   return s;
 }
 
 const tabsFor = (b: Building): string[] =>
   b.type === 'mall' ? ['Units', 'Report']
-    : b.type === 'factory' ? ['Production', 'Layout', 'Inputs', 'Supplies', 'Area', 'Staff', 'Report']
-    : b.type === 'store' ? ['Shelves', 'Shop', 'Supplies', 'Area', 'Staff', 'Report']
+    : b.type === 'hq' ? ['Company', 'Logo', 'Town halls', 'Report']
+    : b.type === 'depot' ? ['Fleet', 'Report']
+    : b.type === 'factory' ? ['Production', 'Layout', 'Inputs', 'Supplies', 'Transport', 'Area', 'Staff', 'Report']
+    : b.type === 'store' ? ['Shelves', 'Shop', 'Supplies', 'Transport', 'Area', 'Staff', 'Report']
       : b.type === 'rd' ? ['Research', 'Area', 'Staff', 'Report']
-        : ['Production', 'Supplies', 'Area', 'Staff', 'Report'];
+        : ['Production', 'Supplies', 'Transport', 'Area', 'Staff', 'Report'];
 
 /** Two small icon toggles for the title bar: paint the haul-cost field / the supplier routes on the map. */
 function mapToggles(b: Building): HTMLElement | null {
-  if (b.type === 'mall') return null;
+  if (b.type === 'mall' || b.type === 'hq' || b.type === 'depot') return null;
   const on = S.costField === b.id;
   return h('span', { class: 'row', style: 'gap:3px;flex:none' },
     h('button', { class: 'mini icon' + (on ? ' on' : ''), title: `Transport cost field: paint on the map what it costs to haul goods to this facility from every tile (path cost per tile: rail ${HAUL_RAIL}, road ${HAUL_ROAD}, open land 10, forest 20, mountain 100, sea 5, land↔sea 500)`, onclick: () => { S.costField = on ? null : b.id; S.render(); } }, icon('heat')),
@@ -82,7 +93,7 @@ export function areaLine(type: string, idx: number, prefix = true, expand?: numb
   const target = ({ factory: 'production', store: 'customers', supermarket: 'customers', rd: 'research', farm: 'harvest', forest: 'timber output', mine: 'ore output', copper: 'ore output', quarry: 'stone output', rare: 'rare ore output', oil: 'oil output' } as Record<string, string>)[type] ?? 'output';
   const gain = Math.round((a.factor - 1) * 100);
   if (a.kind !== 'pop') {
-    const tiles = ({ deposits: type === 'oil' ? 'oil field tiles' : type === 'copper' ? 'copper deposit tiles' : type === 'quarry' ? 'mountain tiles' : type === 'rare' ? 'rare ore deposit tiles' : 'iron deposit tiles', trees: 'forest tiles', farmland: 'farmland tiles' } as Record<string, string>)[a.kind];
+    const tiles = ({ deposits: type === 'oil' ? 'oil field tiles' : type === 'phosmine' ? 'phosphate deposit tiles' : type === 'copper' ? 'copper deposit tiles' : type === 'quarry' ? 'mountain tiles' : type === 'rare' ? 'rare ore deposit tiles' : 'iron deposit tiles', trees: 'forest tiles', farmland: 'farmland tiles' } as Record<string, string>)[a.kind];
     return h('div', { class: 'areachip' }, qualityBit(a), h('b', null, `Area ${side}×${side}: `), expand ? `${a.count} of ${a.max} ${tiles} bought → ` : `${a.max} ${tiles} around, each can be bought as an expansion → `,
       h('b', { class: 'good' }, expand ? '+' + gain + '% ' + target : '+' + Math.round(EXPAND_BONUS * 100) + '% ' + target + ' per tile'));
   }
@@ -100,11 +111,27 @@ function shopperMix(idx: number): HTMLElement {
 const areaChip = (b: Building) => areaLine(b.type, b.idx, true, b.expand ?? []);
 let expSel: number | null = null;
 /** Zoom of the square (5x5; 7x7 for farms) around an extractive facility: buy neighbouring tiles as expansions. */
+/** The goods the people around a shop want most (units a month), with who already sells them nearby and whether this shop does. */
+function demandTable(b: Building): HTMLElement {
+  const v = S.view!; const c = v.me; const cat = b.super ? null : shopCategory(b); const rows = areaDemand({ ...tileCtx(), market: v.market, turn: v.turn }, b).filter(x => b.super ? SUPER_PRODUCTS.includes(x.product) : !cat || PRODUCTS[x.product].category === cat).slice(0, 10);
+  const total = rows.reduce((n, x) => n + x.demand, 0) || 1; const reach = shopReach(b) * 2; const W = S.world!.w;
+  const near = (o: { idx: number }) => Math.abs(o.idx % W - b.idx % W) <= reach && Math.abs(Math.floor(o.idx / W) - Math.floor(b.idx / W)) <= reach;
+  const shops = (p: ProductId) => [...v.buildings.filter(o => o.id !== b.id && o.type === 'store' && !o.building && near(o) && o.slots.some(s => s.product === p)).map(o => o.owner), ...v.others.filter(o => o.type === 'store' && !o.building && near(o) && o.shelf?.some(s => s.product === p)).map(o => o.owner)];
+  const shelf = (p: ProductId) => b.slots.findIndex(s => s.product === p); const free = b.slots.findIndex(s => !s.product);
+  return h('div', { class: 'col', style: 'gap:4px' }, h('div', { class: 'chartlabel' }, 'Most demanded here' + (cat ? ' (' + CATEGORY_NAME[cat] + ', the type of this shop)' : '') + ' — ' + (shopReach(b) * 2 + 1) + '×' + (shopReach(b) * 2 + 1) + ' tiles around'),
+    h('table', null, h('thead', null, h('tr', null, ['Product', 'Demand / month', 'Share', 'Other shops nearby', 'This shop'].map((x, k) => h('th', { class: k === 1 || k === 2 ? 'num' : '' }, x)))),
+      h('tbody', null, rows.map(x => { const P = PRODUCTS[x.product]; const sl = shelf(x.product); const rivals = shops(x.product); const locked = !isUnlocked(c, x.product);
+        return h('tr', null, h('td', null, h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, prodImg(x.product, 30, 22), h('span', null, P.name))), h('td', { class: 'num' }, num(x.demand) + ' ' + P.unit), h('td', { class: 'num muted' }, Math.round(x.demand / total * 100) + '%'),
+          h('td', { class: 'small' }, rivals.length ? rivals.length + ' shop' + (rivals.length === 1 ? '' : 's') : h('span', { class: 'good' }, 'nobody')),
+          h('td', { class: 'small' }, sl >= 0 ? h('span', { class: 'good' }, '✓ on shelf ' + (sl + 1) + (b.slots[sl].sold > 0 ? ' · sold ' + num(b.slots[sl].sold) : '')) : locked ? h('span', { class: 'muted' }, '🔒 needs research') : free >= 0 ? h('button', { class: 'mini', title: 'Put it on the first free shelf', onclick: () => { S.cfgTab = 'Shelves'; S.render(); } }, 'Stock it →') : h('span', { class: 'muted' }, 'no free shelf'))); }))),
+    h('div', { class: 'muted small' }, 'Demand is what all the people in the area would buy in a month of this good (shops share it). It follows the people living here, how rich the city is, the market\'s appetite and the taste of downtown or suburb.'));
+}
 function areaTab(b: Building): HTMLElement {
-  if (!EXPAND_TYPES.includes(b.type)) return h('div', { class: 'col', style: 'gap:6px' }, areaChip(b), h('div', { class: 'note' }, b.type === 'rd' ? 'Laboratories do better with many people in the 5×5 square around them.' : 'The more inhabitants live in the 5×5 square around it, the better it does.'));
+  if (b.off) return h('div', { class: 'col', style: 'gap:6px' }, h('div', { class: 'note' }, 'An oil rig stands alone on its offshore field: there is no land around it to buy. It costs 3 times as much to maintain and its crew is paid 50% more.'));
+  if (!EXPAND_TYPES.includes(b.type)) return h('div', { class: 'col', style: 'gap:6px' }, areaChip(b), b.type === 'store' ? demandTable(b) : null, h('div', { class: 'note' }, b.type === 'rd' ? 'Laboratories do better with many people in the 5×5 square around them.' : 'The more inhabitants live in the 5×5 square around it, the better it does.'));
   const v = S.view!, wd = S.world!; const R = areaR(b.type), side = R * 2 + 1; const x0 = b.idx % wd.w, y0 = Math.floor(b.idx / wd.w);
   const ctx = { ...tileCtx(), lots: v.lots, vacant: v.vacant, buildings: Object.fromEntries([...v.buildings, ...v.others].map(o => [o.id, o])) };
-  const a = areaInfo(ctx, b); const fitTerrain = ({ mine: 'e', copper: 'c', quarry: 'm', rare: 'x', oil: 'o', forest: 't', farm: 'f' } as Record<string, string>)[b.type];
+  const a = areaInfo(ctx, b); const fitTerrain = ({ mine: 'e', copper: 'c', quarry: 'm', rare: 'x', phosmine: 'v', oil: 'o', forest: 't', farm: 'f' } as Record<string, string>)[b.type];
   const mine = new Set([b.idx, ...(b.expand ?? [])]);
   const cell = (dx: number, dy: number) => {
     const x = x0 + dx, y = y0 + dy; if (x < 0 || y < 0 || x >= wd.w || y >= wd.h) return h('div', { class: 'xcell off' });
@@ -153,14 +180,14 @@ export function buildingPanel(b: Building): HTMLElement {
   const tabs = tabsFor(b); const tab = tabs.includes(S.cfgTab) ? S.cfgTab : tabs[0];
   const sections: Record<string, () => HTMLElement> = {
     Production: () => productionTab(b), Layout: () => layoutTab(b), Inputs: () => inputsTab(b), Staff: () => h('div', { class: 'col', style: 'gap:6px' }, mgrChip(b), staffTab(b)), Supplies: () => suppliesTab(b), Report: () => reportTab(b),
-    Area: () => areaTab(b), Shelves: () => shelvesTab(b), Shop: () => shopTab(b), Units: () => mallTab(b), Research: () => researchTab(b),
+    Area: () => areaTab(b), Shelves: () => shelvesTab(b), Shop: () => shopTab(b), Units: () => mallTab(b), Research: () => researchTab(b), Company: () => hqCompanyTab(b), Transport: () => transportTab(b), Fleet: () => fleetTab(b), Logo: () => hqLogoTab(b), 'Town halls': () => hqLobbyTab(b),
   };
   return h('div', { class: 'cfg' },
     h('div', { class: 'cfghead' },
       h('b', null, b.name), constructionBadge(b), h('span', { class: 'muted small' }, def.name + ' · ' + v.cities[b.city].name + ' · invested ' + money(b.invested)),
       h('span', { class: 'grow' }), mapToggles(b),
       h('button', { class: 'mini', title: 'Rename', onclick: () => { const n = prompt('Rename building', b.name); if (n) act({ type: 'rename', id: b.id, name: n }); } }, 'Rename'),
-      h('button', { class: 'mini danger', title: 'Demolish', onclick: () => { if (confirm('Demolish ' + b.name + '? You recover ' + money(b.invested * 0.4) + '. The land stays yours.')) act({ type: 'sellBuilding', id: b.id }); } }, 'Demolish +' + money(b.invested * 0.4)),
+      b.mall || b.type === 'mall' ? h('button', { class: 'mini danger', title: 'Demolish', onclick: () => { if (confirm('Demolish ' + b.name + '? You recover ' + money(b.invested * 0.4) + '. The land stays yours.')) act({ type: 'sellBuilding', id: b.id }); } }, 'Demolish +' + money(b.invested * 0.4)) : h('button', { class: 'mini danger', title: 'Sell this facility', onclick: () => openSell(b) }, 'Sell facility ~' + money(sellEstimate(b))),
       h('button', { class: 'mini', title: 'Close', onclick: () => { S.sel = null; S.buildingId = null; S.render(); } }, '✕')),
     h('div', { class: 'tabs' }, tabs.map(t => h('button', { class: 'tab' + (t === tab ? ' active' : ''), onclick: () => { S.cfgTab = t; S.render(); } }, t))),
     h('div', { class: 'tabbody' }, sections[tab]()));
@@ -176,12 +203,25 @@ function people(w: number, need: number, onSet: (n: number) => void): HTMLElemen
 /** A row of clickable squares like the workers row: filled up to the value; click a square to set it (click the last filled one to step back). */
 function squares(value: number, min: number, max: number, step: number, onSet: (n: number) => void, tone: (v: number) => string, title: string): HTMLElement {
   const n = Math.round((max - min) / step);
-  return h('div', { class: 'people sq', title }, ...Array.from({ length: n }, (_, k) => { const v = min + (k + 1) * step; const on = value >= v - 1e-9;
+  return h('div', { class: 'people sqset', title }, ...Array.from({ length: n }, (_, k) => { const v = min + (k + 1) * step; const on = value >= v - 1e-9;
     return h('span', { class: 'pp sqr' + (on ? ' on' : ''), style: on ? 'background:' + tone(v) : '', title: v + '%', onclick: () => onSet(Math.abs(value - v) < 1e-9 ? v - step : v) }); }));
 }
 const peopleLegend = () => h('div', { class: 'note' }, h('span', { class: 'pp ok' }), ' working  ', h('span', { class: 'pp miss' }), ' missing  ', h('span', { class: 'pp extra' }), ' extra (each counts +' + Math.round(OVERSTAFF_BONUS * 100) + '% — more output)  ', h('span', { class: 'pp free' }), ' free up to the cap of ' + OVERSTAFF_CAP + '× the need. Click an icon to set the crew.');
 
-function staffTab(b: Building): HTMLElement {
+/** Employed workers next to the unemployed who could be hired: the labour market round this facility (people living near it, jobs already taken, your wage and your company's image). */
+function labourBox(b: Building): HTMLElement | null {
+  const L = S.view!.labour?.[b.id]; if (!L || b.type === 'rd') return null; const cap = 36;
+  const icons = (n: number, cls: string, title: string) => h('div', { class: 'people', title }, ...Array.from({ length: Math.min(n, cap) }, () => h('span', { class: 'pp ' + cls })), n > cap ? h('span', { class: 'muted small', style: 'margin-left:4px' }, '+' + (n - cap)) : null);
+  const short = L.available < Math.max(0, requiredWorkers(b) - b.workers);
+  return h('div', { class: 'pgroup', style: 'margin-bottom:8px' }, h('div', { class: 'pg-t' }, 'Workers here'),
+    h('div', { class: 'row', style: 'gap:16px;align-items:flex-start;flex-wrap:wrap' },
+      h('div', { class: 'col', style: 'gap:3px;min-width:200px;flex:1' }, h('b', null, 'Your workers: ' + b.workers), b.workers ? icons(b.workers, 'ok', b.workers + ' working here') : h('span', { class: 'muted' }, 'nobody yet')),
+      h('div', { class: 'col', style: 'gap:3px;min-width:200px;flex:1' }, h('b', { class: short ? 'bad' : '' }, 'Available to hire: ' + L.available), L.available ? icons(L.available, 'extra', L.available + ' people looking for work at your wage') : h('span', { class: 'bad' }, 'nobody is looking for work at this wage'))),
+    short ? h('div', { class: 'bad small' }, '⚠ ' + (requiredWorkers(b) - b.workers) + ' more workers are needed but only ' + L.available + ' can be found: raise the wage or improve your company image.') : null,
+    h('div', { class: 'note' }, `${num(L.people)} people live within ${LABOR_R} tiles, ${num(L.pool)} of them could work here · ${num(L.taken)} already work in the facilities around · your wage ${money(L.wage)} against ${money(L.cityWage)} in the city (×${L.wageF}) · your company image ${L.image}/100 (×${L.imageF}; brands and tech of your goods raise it).`));
+}
+function staffTab(b: Building): HTMLElement { return h('div', { class: 'col', style: 'gap:6px' }, labourBox(b), staffTabBody(b)); }
+function staffTabBody(b: Building): HTMLElement {
   const v = S.view!; const need = requiredWorkers(b); const cw = v.cityWages[b.city];
   const wageRows = [
     h('label', null, 'Wage (city ' + money(cw) + ')'), h('div', { class: 'row' }, numInput(b.wage, w => act({ type: 'setStaff', id: b.id, workers: b.workers, wage: w }), { min: 500, step: 50 }), h('span', { class: b.wage < cw * 0.9 ? 'bad' : 'muted' }, b.wage < cw * 0.9 ? 'workers quit' : Math.round(b.wage / cw * 100) + '%')),
@@ -241,7 +281,7 @@ function productionTab(b: Building): HTMLElement {
   const prodSel = def.products && def.products.length > 1 || b.type === 'factory'
     ? productSelect(b.type === 'factory' ? PRODUCT_LIST.filter(p => p.kind !== 'raw').map(p => p.id) : def.products!, b.product!, p => {
       if (b.type !== 'factory' || confirm('Retool factory for ' + PRODUCTS[p].name + '? This costs ' + money(def.cost * 0.15 * b.lines) + ' and clears input stock.')) act({ type: 'setProduct', id: b.id, product: p });
-    }) : h('span', null, pd.name);
+    }, false, b) : h('span', null, pd.name);
   const m = v.market[b.product!];
   const fld = (label: string, ...val: Kid[]) => h('div', { class: 'fld' }, h('div', { class: 'fl' }, label), h('div', { class: 'fv' }, ...val));
   const group = (title: string, ...kids: Kid[]) => h('div', { class: 'pgroup' }, h('div', { class: 'pg-t' }, title), h('div', { class: 'fgrid' }, ...kids));
@@ -251,7 +291,7 @@ function productionTab(b: Building): HTMLElement {
       fld('Automation ' + b.auto + '/' + MAX_AUTO, h('span', { class: 'muted' }, '-' + b.auto * 8 + '% labour, +' + b.auto * 6 + '% output'), h('button', { class: 'mini', disabled: b.auto >= MAX_AUTO, onclick: () => act({ type: 'upgradeAuto', id: b.id }) }, '+ ' + money(def.cost * 0.4 * (b.auto + 1))))];
   // a factory makes more than its final product when its layout has other production lines or export cells: one card each
   const more = b.type === 'factory' && b.layout ? [...new Set(b.layout.filter(c => (c.m === 'line' || c.m === 'export') && c.product && c.product !== pd.id).map(c => c.product!))] : [];
-  const output = group('Output', fld('Capacity', num(capacity(b)) + ' ' + pd.unit + ' / month'), fld('Stock', num(b.stock.qty) + ' ' + pd.unit), fld('Quality', b.stock.q.toFixed(0) + ' / 100'), fld('Cost per ' + pd.unit, money2(unitCost(b, pd.id).total) + ' (materials ' + money2(unitCost(b, pd.id).materials) + ')'), fld('Margin per ' + pd.unit, h('span', { class: cls(pd.basePrice * m.idx - unitCost(b, pd.id).total) }, money2(pd.basePrice * m.idx - unitCost(b, pd.id).total))), fld('Target', numInput(b.target, p => act({ type: 'setTarget', id: b.id, pct: p }), { min: 0, max: 100, step: 5 }), '%'));
+  const output = group('Output', fld('Capacity', num(capacity(b)) + ' ' + pd.unit + ' / month'), fld('Experience', expBonus(b, b.product) > 0 ? h('span', { class: 'good' }, '+' + Math.round(expBonus(b, b.product) * 100) + '% output') : '–', h('span', { class: 'muted small' }, ' ' + (b.exp?.[b.product!] ?? 0) + ' months making ' + pd.name.toLowerCase() + ' (+0.5% a month, up to +20%)')), fld('Stock', num(b.stock.qty) + ' ' + pd.unit), fld('Quality', b.stock.q.toFixed(0) + ' / 100'), fld('Cost per ' + pd.unit, money2(unitCost(b, pd.id).total) + ' (materials ' + money2(unitCost(b, pd.id).materials) + ')'), fld('Margin per ' + pd.unit, h('span', { class: cls(pd.basePrice * m.idx - unitCost(b, pd.id).total) }, money2(pd.basePrice * m.idx - unitCost(b, pd.id).total))), fld('Target', numInput(b.target, p => act({ type: 'setTarget', id: b.id, pct: p }), { min: 0, max: 100, step: 5 }), '%'));
   const sales = h('div', { class: 'pgroup' }, h('div', { class: 'pg-t' }, 'Sales'),
     h('div', { class: 'sale' }, h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: b.listPrice != null, onchange: (e: Event) => act({ type: 'setListPrice', id: b.id, price: (e.target as HTMLInputElement).checked ? +(pd.basePrice * m.idx).toFixed(2) : null }) }), h('b', null, 'Sell to everyone')),
       b.listPrice != null ? numInput(b.listPrice, p => act({ type: 'setListPrice', id: b.id, price: p }), { step: 0.5, min: 0.01 }) : null,
@@ -264,13 +304,19 @@ function productionTab(b: Building): HTMLElement {
   const pick = (id: ProductId) => h('div', { class: 'pcpick' + (id === cur && goods.length > 1 ? ' on' : ''), title: goods.length > 1 ? 'Show this good' : undefined, onclick: goods.length > 1 ? () => { selGood[b.id] = id; S.render(); } : undefined }, productCard(id, 360));
   const cards = goods.map(pick);
   // operating supplies a facility burns while it works (a farm's fuel)
-  const sup = Object.entries(SUPPLIES[b.type] ?? {}) as [ProductId, number][];
+  const sup = (Object.entries(SUPPLIES[b.type] ?? {}) as [ProductId, number][]).filter(([p]) => usesSupply(b, p));
+  // a by-product (a livestock farm's manure): its stock and the price it is sold at to anyone
+  const byp = b.by ? (() => { const B = PRODUCTS[b.by!.product]; const mk = B.basePrice * v.market[B.id].idx; return h('div', { class: 'pgroup' }, h('div', { class: 'pg-t' }, 'By-product: ' + B.name),
+    h('div', { class: 'sale' }, h('span', null, 'In stock ' + num(b.by!.stock.qty) + ' ' + B.unit + ' · about ' + num(capacity(b) * MANURE_PER_HEAD) + ' ' + B.unit + ' a month')),
+    h('div', { class: 'sale' }, h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: b.by!.listPrice != null, onchange: (e: Event) => act({ type: 'setListPrice', id: b.id, by: true, price: (e.target as HTMLInputElement).checked ? +mk.toFixed(2) : null }) }), h('b', null, 'Sell to everyone')),
+      b.by!.listPrice != null ? numInput(b.by!.listPrice, p => act({ type: 'setListPrice', id: b.id, by: true, price: p }), { step: 0.5, min: 0.01 }) : null, h('span', { class: 'muted' }, 'ref ' + money2(mk) + ' · fertilizer factories buy it')));
+  })() : null;
   const supplies = sup.length ? h('div', { class: 'pgroup' }, h('div', { class: 'pg-t' }, 'Operating supplies'), ...sup.map(([p, per]) => { const P = PRODUCTS[p], st = b.inputs[p]; const use = capacity(b) * (b.target / 100) * per;
     return h('div', { class: 'sale' }, h('b', null, P.name), sourceSelect(b, p, b.sources[p] ?? 'market', src => act({ type: 'setSource', id: b.id, product: p, source: src }), true),
-      h('span', { class: 'muted' }, per + ' ' + P.unit + ' per ' + pd.unit + ' · ~' + num(use) + ' ' + P.unit + '/month · in stock ' + num(st?.qty ?? 0) + '. Without it the work is done by hand at ' + Math.round(SUPPLY_HAND * 100) + '% output.')); })) : null;
+      h('span', { class: 'muted' }, per + ' ' + P.unit + ' per ' + pd.unit + ' · ~' + num(use) + ' ' + P.unit + '/month · in stock ' + num(st?.qty ?? 0) + (p === 'fertilizer' ? '. Without it the crops grow in unfed soil and the harvest falls to ' + Math.round(SUPPLY_HAND * 100) + '% output.' : '. Without it the work is done by hand at ' + Math.round(SUPPLY_HAND * 100) + '% output.'))); })) : null;
   if (cur === pd.id) return h('div', { class: 'row', style: 'align-items:flex-start;gap:10px' },
     h('div', { class: 'col', style: 'flex:none;width:360px;gap:8px' }, ...cards, output),
-    h('div', { class: 'col grow', style: 'gap:8px;min-width:0' }, group('Production', fld('Product', prodSel), ...lines), salesBlock, supplies));
+    h('div', { class: 'col grow', style: 'gap:8px;min-width:0' }, group('Production', fld('Product', prodSel), ...lines), salesBlock, byp, supplies));
   // a side good of the layout: made on its own lines, used inside the factory and/or held by export cells
   const L = b.layout ?? []; const P = PRODUCTS[cur]; const lineCells = L.filter(c => c.m === 'line' && c.product === cur);
   const exp = L.map((c, i) => ({ c, i })).filter(x => x.c.m === 'export' && x.c.product === cur);
@@ -289,23 +335,48 @@ function inputsTab(b: Building): HTMLElement {
   const L = b.layout ?? []; const rows = L.map((c, i) => ({ c, i })).filter(x => x.c.m === 'import');
   const issues = layoutIssues(b, S.view!.cities);
   return h('div', null,
-    rows.length ? h('table', null, h('thead', null, h('tr', null, ['Cell', 'Imports', 'Source'].map(x => h('th', null, x)))),
+    rows.length ? h('table', null, h('thead', null, h('tr', null, ['Cell', 'Imports', 'Source', 'Received last month', ''].map((x, k) => h('th', { class: k === 3 ? 'num' : '' }, x)))),
       h('tbody', null, rows.map(({ c, i }) => h('tr', null, h('td', null, '#' + (i + 1)), h('td', null, c.product ? PRODUCTS[c.product].name : h('span', { class: 'bad' }, '⚠ no product')),
-        h('td', null, c.product ? sourceSelect(b, c.product, c.source ?? '', src => act({ type: 'setCell', id: b.id, cell: i, source: src })) : h('span', { class: 'muted' }, 'choose a product in the Layout tab')))))) : h('div', { class: 'muted' }, 'This factory has no import cells. Add one in the Layout tab.'),
+        h('td', null, c.product ? sourceSelect(b, c.product, c.source ?? '', src => act({ type: 'setCell', id: b.id, cell: i, source: src })) : h('span', { class: 'muted' }, 'choose a product in the Layout tab')),
+        h('td', { class: 'num' }, c.product ? receivedLast(b, c) : null),
+        h('td', null, c.product ? h('button', { class: 'mini', disabled: !c.source, title: 'Open the supplier on the map', onclick: () => goToSource(c.source ?? '') }, '➜ Supplier') : null)))),
+      rows.length > 1 ? h('tfoot', null, h('tr', null, h('td', { colspan: 3 }, h('b', null, 'Total')), h('td', { class: 'num' }, h('b', null, num(rows.reduce((n, x) => n + (x.c.moved ?? 0), 0), 1) + ' units')), h('td'))) : null) : h('div', { class: 'muted' }, 'This factory has no import cells. Add one in the Layout tab.'),
     h('div', { class: 'note', style: 'margin-top:6px' }, 'Each import cell buys one product from a harbour that currently stocks it (each harbour holds 4 goods that rotate when sold out or after a year) or from a factory (your own, or one that sells to everyone). Link it to the lines that need it in the Layout tab.'),
     issues.length ? h('div', { class: 'bad small', style: 'margin-top:6px' }, issues.map(m => h('div', null, '⚠ ' + m))) : null);
 }
 
 function researchTab(b: Building): HTMLElement {
+  // the lab either researches products or prospects; when it prospects, pick which resource to search for
+  const setKind = (kind: string | null) => act({ type: 'setProspect', id: b.id, kind });
+  const modeBtn = (label: string, on: boolean, go: () => void) => h('button', { class: 'mini' + (on ? ' primary' : ''), onclick: go }, label);
+  const mode = h('div', { class: 'col', style: 'gap:6px' },
+    h('div', { class: 'kv2' }, h('label', null, 'Lab works on'), h('div', { class: 'row', style: 'gap:4px' }, modeBtn('Research products', !b.prospect, () => { if (b.prospect) setKind(null); }), modeBtn('Prospect for resources', !!b.prospect, () => { if (!b.prospect) setKind('e'); }))),
+    b.prospect ? h('div', { class: 'kv2' }, h('label', null, 'Search for'), h('div', { class: 'row', style: 'gap:4px;flex-wrap:wrap' }, Object.entries(PROSPECT_KINDS).map(([k, n]) => modeBtn(n, b.prospect === k, () => { if (b.prospect !== k) setKind(k); })))) : null);
+  if (b.prospect) { const pct = b.prospectNeed ? Math.min(100, Math.round((b.prospectPts ?? 0) / b.prospectNeed * 100)) : 0;
+    return h('div', { class: 'col', style: 'gap:8px' }, mode, h('div', { class: 'kv2' }, h('label', null, 'Search progress'), h('div', { class: 'row' }, h('div', { class: 'bar', style: 'width:140px' }, h('div', { style: 'width:' + pct + '%' })), pct + '%'),
+      h('label', null, 'Expedition cost'), h('b', null, money(PROSPECT_COST) + ' a month')),
+      h('div', { class: 'note' }, 'Geologists survey for hidden deposits (' + PROSPECT_KINDS[b.prospect].toLowerCase() + '). More scientists work faster; after some months of work and money a deposit is found at random. Only your company can see and build on the deposits you discover, and they appear on your map. The lab does no product research while it prospects.'),
+      h('div', { class: 'note' }, 'Scientists assigned: ' + (S.view!.me.staff ?? []).filter(x => x.kind === 'scientist' && x.assigned === b.id).length + ' — research speed ×' + sciBonus(S.view!.me, b, 'prospecting').toFixed(2) + ' (hire and assign them in the Personnel tab).'),
+      b.report.note ? h('div', { class: 'small' }, b.report.note) : null); }
   const c = S.view!.me; const P = PRODUCTS[b.product!]; const locked = !!P.research && !isUnlocked(c, b.product!);
   const hi = PRODUCT_LIST.filter(p => p.research && !isUnlocked(c, p.id));
-  return h('div', { class: 'kv2' }, h('label', null, 'Researching'), productSelect(PRODUCT_LIST.map(p => p.id), b.product!, p => act({ type: 'setProduct', id: b.id, product: p })),
+  const crew = (c.staff ?? []).filter(x => x.kind === 'scientist' && x.assigned === b.id);
+  const unlocked = isUnlocked(c, b.product!); const focus = !unlocked ? 'technology' : b.focus && b.focus !== 'technology' ? b.focus : 'quality';
+  const lvl = (a: typeof ASPECT_ORDER[number]) => aspectLevel(c, a, b.product!);
+  const locks = (a: typeof ASPECT_ORDER[number]) => !unlocked ? a !== 'technology' : a === 'technology'; // locked product: only Technology; known product: Technology is done
+  const aspects = h('div', { class: 'pgroup' }, h('div', { class: 'pg-t' }, 'What to improve on ' + P.name),
+    h('div', { class: 'col', style: 'gap:3px' }, ASPECT_ORDER.map(a => h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap;padding:2px 4px;border:1px solid ' + (focus === a ? '#3f66a8' : 'transparent') + ';background:' + (focus === a ? '#dfe8f6' : 'none') + (locks(a) ? ';opacity:.5' : ';cursor:pointer'), title: locks(a) ? 'Research the Technology first' : ASPECTS[a].desc, onclick: () => { if (!locks(a)) act({ type: 'setFocus', id: b.id, focus: a }); } },
+      h('input', { type: 'radio', checked: focus === a, disabled: locks(a), style: 'flex:none' }), h('b', { style: 'width:110px;flex:none' }, ASPECTS[a].name),
+      h('div', { class: 'bar', style: 'width:110px;flex:none' }, h('div', { style: 'width:' + Math.min(100, lvl(a)) + '%' })), h('span', { style: 'width:40px;flex:none' }, lvl(a).toFixed(0) + '/100'), h('span', { class: 'muted small' }, ASPECTS[a].desc)))),
+    !unlocked ? h('div', { class: 'bad small' }, P.name + ' is hi-tech and still locked: research its Technology first. Quality, productivity and the other aspects open up once it is known.') : null);
+  const sciNote = h('div', { class: 'note' }, crew.length ? 'Scientists in this lab: ' + crew.map(x => x.name + ' (research ' + x.skill + ', ' + (x.spec === 'prospecting' ? 'prospecting' : x.spec) + ')').join(', ') + ' — research speed ×' + sciBonus(c, b, b.prospect ? 'prospecting' : focus).toFixed(2) + '.' : 'No scientists assigned: hire them in the Personnel tab and assign them to this lab to speed up its work.');
+  return h('div', { class: 'col', style: 'gap:8px' }, mode, aspects, sciNote, h('div', { class: 'kv2' }, h('label', null, 'Researching'), productSelect(PRODUCT_LIST.map(p => p.id), b.product!, p => act({ type: 'setProduct', id: b.id, product: p })),
     locked ? h('label', null, 'Unlock progress') : h('label', null, 'Tech level'),
     locked ? h('div', { class: 'row' }, h('div', { class: 'bar', style: 'width:140px' }, h('div', { style: 'width:' + Math.round(researchOf(c, b.product!) / P.research! * 100) + '%' })), Math.round(researchOf(c, b.product!)) + ' / ' + P.research + ' points')
       : h('div', { class: 'row' }, h('div', { class: 'bar', style: 'width:140px' }, h('div', { style: 'width:' + c.tech[b.product!] + '%' })), c.tech[b.product!].toFixed(1) + ' / 100'),
     locked && !canResearch(c, b.product!) ? h('div', { class: 'bad small', style: 'grid-column:1/-1' }, 'Needs ' + PRODUCTS[P.after!].name + ' unlocked first.') : null,
     h('div', { class: 'note', style: 'grid-column:1/-1' }, locked ? 'This is a hi-tech product: scientists develop it (about ' + UNLOCK_RATE + ' unlock points per research point). Once unlocked you can build factories and production lines for it; then keep researching to raise its quality.'
-      : 'Each scientist adds research points per month, with diminishing returns. Higher tech raises the quality of everything you make or sell of that product.' + (hi.length ? ' Pick a hi-tech product (🔒) to unlock it: ' + hi.map(p => p.name + ' (' + p.research + ')').join(', ') + '.' : '')));
+      : 'Each scientist adds research points per month, with diminishing returns. Higher tech raises the quality of everything you make or sell of that product.' + (hi.length ? ' Pick a hi-tech product (🔒) to unlock it: ' + hi.map(p => p.name + ' (' + p.research + ')').join(', ') + '.' : ''))));
 }
 
 /** SHOP tab: the shop itself (size, crew, decoration that builds the brand of what it sells; the lease for a mall unit). */
@@ -332,7 +403,8 @@ function shelvesTab(b: Building): HTMLElement {
   const fld = (label: string, ...val: Kid[]) => h('div', { class: 'fld' }, h('div', { class: 'fl' }, label), h('div', { class: 'fv' }, ...val));
   const ref = (p: ProductId) => PRODUCTS[p].basePrice * 1.42 * v.market[p].idx * city.priceIdx;
   const shelves = b.slots.map((sl, i) => {
-    const prod = h('select', null, h('option', { value: '' }, '— empty —'), PRODUCT_LIST.filter(p => p.kind === 'consumer' && (!b.super || SUPER_PRODUCTS.includes(p.id))).map(p => h('option', { value: p.id, selected: p.id === sl.product, disabled: !!b.mall && p.id !== sl.product && v.me.brand[p.id] < MALL_MIN_BRAND }, p.name + (b.mall && v.me.brand[p.id] < MALL_MIN_BRAND ? ' (brand ' + MALL_MIN_BRAND + ' needed)' : ''))));
+    const cat = b.super ? null : shopCategory(b, i); // a shop sells one category: the others' goods decide it
+    const prod = goodsPick(PRODUCT_LIST.filter(p => p.kind === 'consumer' && (b.super ? SUPER_PRODUCTS.includes(p.id) : !cat || p.category === cat)).map(p => p.id), sl.product, { empty: '— empty —', city: b.city, disabled: p => !!b.mall && p !== sl.product && v.me.brand[p] < MALL_MIN_BRAND ? 'brand ' + MALL_MIN_BRAND + ' needed' : false });
     const price = h('input', { type: 'number', value: sl.price, step: 0.5, style: 'width:78px' });
     const order = h('input', { type: 'number', value: sl.order, style: 'width:64px' });
     const commit = () => act({ type: 'setSlot', id: b.id, slot: i, product: (prod.value || null) as ProductId | null, price: +price.value, order: +order.value, source: prod.value === sl.product ? sl.source : '' });
@@ -352,7 +424,11 @@ function shelvesTab(b: Building): HTMLElement {
         h('span', { class: 'fl', style: 'margin-left:auto' }, 'Sold last month'), h('b', null, num(sl.sold)), sl.lost > 0 ? h('span', { class: 'bad small' }, '⚠ ' + num(sl.lost) + ' unmet') : null));
   });
   const variety = b.super ? h('div', { class: superBonus(b) > 0 ? 'areachip' : 'note' }, h('b', null, 'Variety: '), `${superGoods(b)} of ${SUPER_PRODUCTS.length} goods on sale → `, superBonus(b) > 0 ? h('b', { class: 'good' }, '+' + Math.round(superBonus(b) * 100) + '% customers') : `no bonus yet (needs more than ${SUPER_MIN_GOODS} goods; each extra good adds +${Math.round(SUPER_BONUS_PER_GOOD * 100)}%)`) : null;
-  return h('div', { class: 'col', style: 'gap:10px' }, variety, h('div', { class: 'shelfgrid' }, shelves));
+  // a shop starts with two shelves: paying adds the others (a supermarket and a mall unit have a fixed number)
+  const locked = !b.super && !b.mall && b.slots.length < STORE_SLOTS ? Array.from({ length: STORE_SLOTS - b.slots.length }, (_, k) => h('div', { class: 'shelfcard empty', style: 'justify-content:center;align-items:center;text-align:center;gap:6px;opacity:.9' },
+    h('b', null, '🔒 Shelf ' + (b.slots.length + k + 1)), k === 0 ? h('button', { class: 'primary', onclick: async () => { if (await act({ type: 'upgradeShelves', id: b.id })) toast('Your shop now has ' + STORE_SLOTS + ' shelves', 'ok'); } }, 'Add ' + (STORE_SLOTS - b.slots.length) + ' shelves · ' + money(SHELF_UPGRADE_COST)) : h('span', { class: 'muted small' }, 'comes with the upgrade'))) : [];
+  const type = b.super ? null : shopCategory(b); const typeChip = b.super ? null : h('div', { class: type ? 'areachip' : 'note' }, h('b', null, 'Shop type: '), type ? h('b', { class: 'good' }, CATEGORY_NAME[type]) : 'not set yet', type ? ' — a shop sells goods of one category only. Take everything off its shelves to switch it to another.' : ' — the first product you put on a shelf sets it: a shop sells goods of one category only (food, living, technology…).');
+  return h('div', { class: 'col', style: 'gap:10px' }, variety, typeChip, h('div', { class: 'shelfgrid' }, shelves, ...locked));
 }
 /** A row of small squares: `n` of `max` filled. */
 function squaresRow(n: number, max: number, color: string): HTMLElement {
@@ -372,17 +448,17 @@ function mallTab(b: Building): HTMLElement {
 }
 /** Cost per unit sold (and made): what each unit costs in inputs, wages and upkeep, against what it earns. */
 function unitCosts(b: Building): HTMLElement {
-  const r = b.report; const cost = r.purchases + r.wages + r.maint; const per = (x: number, n: number) => n > 0 ? money2(x / n) : '–';
+  const r = b.report; const cost = r.purchases + (r.internalIn ?? 0) + r.wages + r.maint; const units = r.sold + (r.sentOwn ?? 0); const rev = r.revenue + (r.internalOut ?? 0); const per = (x: number, n: number) => n > 0 ? money2(x / n) : '–';
   const fld = (label: string, ...val: (Node | string)[]) => h('div', { class: 'fld' }, h('div', { class: 'fl' }, label), h('div', { class: 'fv' }, ...val));
-  const profit = r.sold > 0 ? (r.revenue - cost) / r.sold : 0;
+  const profit = units > 0 ? (rev - cost) / units : 0;
   return h('div', { class: 'pgroup', style: 'margin-top:8px' }, h('div', { class: 'pg-t' }, 'Cost per unit'),
     h('div', { class: 'fgrid' },
       fld('Units sold', num(r.sold, 1)),
-      fld('To the local market', num(r.soldLocal ?? 0, 1)), fld('To other companies', num(r.soldCo ?? 0, 1)), (r.soldWorld ?? 0) > 0 ? fld('To the world market', num(r.soldWorld!, 1)) : '',
-      fld('Cost per unit sold', per(cost, r.sold)),
-      fld('Inputs', per(r.purchases, r.sold)), fld('Wages + upkeep', per(r.wages + r.maint, r.sold)),
-      fld('Revenue per unit', per(r.revenue, r.sold)),
-      fld('Profit per unit', h('span', { class: r.sold > 0 ? cls(profit) : '' }, r.sold > 0 ? money2(profit) : '–')),
+      fld('To the local market', num(r.soldLocal ?? 0, 1)), fld('To other companies', num(r.soldCo ?? 0, 1)), (r.soldWorld ?? 0) > 0 ? fld('To the world market', num(r.soldWorld!, 1)) : '', (r.sentOwn ?? 0) > 0 ? fld('To your own buildings', num(r.sentOwn!, 1)) : '',
+      fld('Cost per unit sold', per(cost, units)),
+      fld('Inputs', per(r.purchases + (r.internalIn ?? 0) - (r.transport ?? 0), units)), (r.transport ?? 0) > 0 ? fld('Transport', per(r.transport!, units)) : '', fld('Wages + upkeep', per(r.wages + r.maint, units)),
+      fld('Revenue per unit', per(rev, units)),
+      fld('Profit per unit', h('span', { class: units > 0 ? cls(profit) : '' }, units > 0 ? money2(profit) : '–')),
       b.type !== 'store' && b.type !== 'rd' && b.type !== 'mall' ? fld('Cost per unit made', per(cost, r.produced)) : ''));
 }
 /** Units produced and sold per month over the last two years (a line chart with a legend). */
@@ -421,9 +497,23 @@ function storeCustomers(b: Building): HTMLElement {
     h('div', { class: 'note' }, 'Shoppers are the people living on the downtown, suburb and town tiles within reach of the shop (supermarkets reach further, mall units furthest). Each tile buys from the shops that reach it, in proportion to price, quality, brand and staffing. "Unmet demand" is what the shelf could not supply.'));
 }
 /** SUPPLIES tab: to whom this facility provides goods (buildings that took it as a source, supply contracts, open market sales). */
+/** Where last month's output went: units to each customer (your own facilities, other companies' ones, construction works), the local market and the world market. */
+function deliveriesPie(b: Building): HTMLElement {
+  const v = S.view!; const r = b.report; const slices: { label: string; value: number; color?: string }[] = [];
+  for (const [id, n] of Object.entries(b.out ?? {})) {
+    if (id === 'build') { slices.push({ label: 'Construction works', value: n, color: '#8b7a5a' }); continue; }
+    const mine = v.buildings.find(o => o.id === id); const o = mine ?? v.others.find(x => x.id === id); const co = o && !mine ? companyOf(o.owner) : null;
+    slices.push({ label: (o?.name ?? 'A customer') + (mine ? ' (yours)' : co ? ' · ' + co.name : ''), value: n });
+  }
+  if ((r.soldLocal ?? 0) > 0) slices.push({ label: 'Local market', value: r.soldLocal!, color: '#3b7bbf' });
+  if ((r.soldWorld ?? 0) > 0) slices.push({ label: 'World market (exports)', value: r.soldWorld!, color: '#2c3f66' });
+  const total = slices.reduce((n, x) => n + x.value, 0);
+  return h('div', { class: 'panel col', style: 'gap:6px' }, h('div', { class: 'chartlabel' }, 'Where last month\'s output went' + (total ? ' · ' + num(total) + ' units' : '')),
+    total >= 0.5 ? pie(slices, x => num(x) + ' units', 200) : h('div', { class: 'muted small' }, 'Nothing was delivered last month.'));
+}
 function suppliesTab(b: Building): HTMLElement {
   if (b.type === 'store') return storeCustomers(b);
-  return h('div', { class: 'col', style: 'gap:8px;max-width:640px' }, suppliesBox(b.id, b) ?? h('div', { class: 'note' }, 'Nothing to show.'),
+  return h('div', { class: 'col', style: 'gap:8px;max-width:640px' }, deliveriesPie(b), suppliesBox(b.id, b) ?? h('div', { class: 'note' }, 'Nothing to show.'),
     h('div', { class: 'note' }, 'A shop, a factory import cell or a farm lists this facility as its supplier when you pick it as the source there. Supply contracts you have signed from here are listed too. Click a row to see the customer on the map.'));
 }
 /** Quality of what the building made, month by month (0-100). */
@@ -440,13 +530,54 @@ function qualityChart(b: Building): HTMLElement {
   }
   return h('div', { class: 'col', style: 'gap:4px;margin-top:8px' }, h('div', { class: 'chartlabel' }, 'Quality over time'), cv, h('div', { class: 'row small', style: 'gap:12px' }, h('span', null, h('span', { class: 'tag', style: 'background:#8e5ab8' }), ' ' + tr('Quality')), h('span', { class: 'muted' }, '0–100, of what was made each month')));
 }
+/** A lab's report: the progress points it made each month (product tech, hi-tech research or prospecting), what it costs, and its note. */
+function researchReport(b: Building): HTMLElement {
+  const r = b.report; const H = (b.prodHist ?? []).map(x => x.p); const W = 560, Ht = 190; const cv = crisp(h('canvas', { style: 'display:block;background:#fff;border:1px solid #b9b9b0;max-width:100%' }), W, Ht); const g = cv.getContext('2d')!;
+  if (H.length < 2) { g.fillStyle = '#888'; g.font = '12px system-ui'; g.fillText(tr('Play a few turns to see history.'), 12, Ht / 2); }
+  else { const hi = Math.max(0.1, ...H) * 1.1, L = 48, R = 12, T = 16, B = 26; const X = (i: number) => L + i / (H.length - 1) * (W - L - R), Y = (v: number) => Ht - B - v / hi * (Ht - B - T);
+    g.strokeStyle = '#e2e2dc'; g.fillStyle = '#666'; g.font = '10px system-ui'; g.textAlign = 'right'; g.lineWidth = 1;
+    for (let k = 0; k <= 4; k++) { const v = hi * k / 4; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(v >= 10 ? String(Math.round(v)) : v.toFixed(1), L - 4, Y(v) + 3); }
+    g.textAlign = 'center'; g.fillText(H.length - 1 + ' ' + tr('turns ago'), L + 12, Ht - 8); g.fillText(tr('last turn'), W - R - 18, Ht - 8);
+    g.fillStyle = '#2e8b3a22'; g.beginPath(); g.moveTo(X(0), Y(0)); H.forEach((v, i) => g.lineTo(X(i), Y(v))); g.lineTo(X(H.length - 1), Y(0)); g.fill(); g.strokeStyle = '#2e8b3a'; g.lineWidth = 2; g.beginPath(); H.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v))); g.stroke(); }
+  const total = H.reduce((n, x) => n + x, 0);
+  return h('div', null, h('div', { class: 'kv2' }, h('label', null, 'Points this month'), h('div', null, num(r.produced, 2)), h('label', null, 'Points in the last ' + H.length + ' months'), h('div', null, num(total, 1)),
+    h('label', null, 'Wages + upkeep'), h('div', null, money(r.wages + r.maint)), h('label', null, 'Prospecting costs'), h('div', null, money(r.purchases))),
+    h('div', { class: 'col', style: 'gap:4px;margin-top:8px' }, h('div', { class: 'chartlabel' }, b.prospect ? 'Prospecting points over time' : 'Progress points over time'), cv, h('div', { class: 'row small', style: 'gap:12px' }, h('span', null, h('span', { class: 'tag', style: 'background:#2e8b3a' }), ' ' + tr('Points per month')))),
+    r.note ? h('div', { class: 'note' }, r.note) : null);
+}
+/** Goods that came in each month (inputs, operating supplies, shelf stock), stacked by product, for the last 24 months. */
+function incomingChart(b: Building): HTMLElement | null {
+  const H = (b.prodHist ?? []).map(x => x.in ?? {}); if (!H.some(x => Object.keys(x).length) && !b.report.received) return null;
+  const ps = [...new Set(H.flatMap(x => Object.keys(x)))] as ProductId[]; const tot = H.map(x => Object.values(x).reduce((n, y) => n + (y ?? 0), 0));
+  const W = 560, Ht = 170, L = 48, R = 12, T = 12, B = 24; const cv = crisp(h('canvas', { style: 'display:block;background:#fff;border:1px solid #b9b9b0;max-width:100%' }), W, Ht); const g = cv.getContext('2d')!;
+  if (H.length < 1 || !ps.length) { g.fillStyle = '#888'; g.font = '12px system-ui'; g.fillText(tr('Play a few turns to see history.'), 12, Ht / 2); }
+  else {
+    const hi = Math.max(1, ...tot) * 1.1, n = H.length, bw = Math.max(3, (W - L - R) / n * 0.7), X = (i: number) => L + (i + 0.5) * (W - L - R) / n, Y = (v: number) => Ht - B - v / hi * (Ht - B - T);
+    g.strokeStyle = '#e2e2dc'; g.fillStyle = '#666'; g.font = '10px system-ui'; g.textAlign = 'right'; g.lineWidth = 1;
+    for (let k = 0; k <= 4; k++) { const v = hi * k / 4; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(v >= 10 ? num(Math.round(v)) : v.toFixed(1), L - 4, Y(v) + 3); }
+    g.textAlign = 'center'; g.fillText(n - 1 + ' ' + tr('turns ago'), L + 24, Ht - 8); g.fillText(tr('last turn'), W - R - 18, Ht - 8);
+    H.forEach((m, i) => { let base = 0; for (const p of ps) { const v = m[p] ?? 0; if (v <= 0) continue; g.fillStyle = pcol(p); g.fillRect(X(i) - bw / 2, Y(base + v), bw, Y(base) - Y(base + v)); base += v; } });
+  }
+  const last = b.report.received ?? {};
+  return h('div', { class: 'col', style: 'gap:4px;margin-top:8px' }, h('div', { class: 'chartlabel' }, 'Incoming goods per month (units, tons for bulk goods)'), cv,
+    h('div', { class: 'row small', style: 'gap:12px;flex-wrap:wrap' }, ps.map(p => h('span', null, h('span', { class: 'tag', style: 'background:' + pcol(p) }), ' ' + PRODUCTS[p].name + (last[p] ? ' · ' + num(last[p]!) + ' ' + PRODUCTS[p].unit + ' last month' : '')))));
+}
 function reportTab(b: Building): HTMLElement {
-  const r = b.report; const res = r.revenue - r.purchases - r.wages - r.maint; const prod = b.type !== 'store' && b.type !== 'rd' && b.type !== 'mall';
-  return h('div', null, h('div', { class: 'kv2' },
-    prod && h('label', null, 'Produced') as any, prod && h('div', null, num(r.produced, 1)) as any,
-    h('label', null, 'Revenue'), h('div', null, money(r.revenue)), h('label', null, 'Purchases'), h('div', null, money(r.purchases)),
-    h('label', null, 'Wages + upkeep'), h('div', null, money(r.wages + r.maint)), h('label', null, 'Operating result'), h('div', { class: cls(res) }, money(res))),
+  if (b.type === 'rd') return researchReport(b);
+  const r = b.report; const res = buildingResult(r); const prod = b.type !== 'store' && b.type !== 'mall'; const own = (r.internalOut ?? 0) > 0, inn = (r.internalIn ?? 0) > 0;
+  const row = (label: string, val: Node | string, title?: string) => [h('label', { title }, label), h('div', null, val)];
+  return h('div', null, h('div', { class: 'kv2', style: 'grid-template-columns:auto 1fr;max-width:560px' },
+    ...(prod ? row('Produced', num(r.produced, 1)) : []),
+    ...row('Revenue', money(r.revenue), 'Cash from sales to shoppers, other companies and the world market'),
+    ...(own ? row('Sent to your own buildings', money(r.internalOut!) + ' · ' + num(r.sentOwn ?? 0, 1) + ' units', 'Goods you passed on to your other buildings, at the market price. No cash moves: it only shows what this building is worth to the chain.') : []),
+    ...row('Purchases', money(r.purchases), 'Cash paid for inputs, supplies and transport'),
+    ...((r.transport ?? 0) > 0 ? row('  of which transport', money(r.transport!)) : []),
+    ...(inn ? row('Received from your own buildings', money(r.internalIn!), 'Inputs that came from your other buildings, at the market price. No cash moves.') : []),
+    ...row('Wages + upkeep', money(r.wages + r.maint)),
+    ...row('Operating result', h('b', { class: cls(res) }, money(res)))),
+  own || inn ? h('div', { class: 'note' }, 'Goods between your own buildings count at the market price on both sides, so each building shows what it really contributes. Across the company they cancel out: only the cash lines change your money.') : null,
     productionChart(b, prod),
+    incomingChart(b),
     prod ? qualityChart(b) : null,
     unitCosts(b),
     r.note ? h('div', { class: 'note' }, r.note) : null);
@@ -464,8 +595,7 @@ function cellPicker(b: Building, i: number): HTMLElement {
   if (c.auto && c.product && cands.length === 1) return h('span', null, h('b', null, PRODUCTS[c.product].name), ' ', h('span', { class: 'muted' }, '(from its links)'));
   if (c.m === 'warehouse' && !cands.length) return c.product ? h('span', null, h('b', null, PRODUCTS[c.product].name), ' ', h('span', { class: 'bad' }, '(no arrow brings it any more: it empties, then frees up)')) : h('span', { class: 'muted' }, 'draw an arrow into it first: from an import cell or a production line');
   const ids = (cands.length || c.m === 'warehouse' ? [...cands] : PRODUCT_LIST.map(p => p.id)); if (c.product && !ids.includes(c.product)) ids.push(c.product); // a warehouse only offers what its links bring
-  const sel = h('select', null, h('option', { value: '' }, cands.length > 1 ? 'choose (' + cands.length + ' options)' : cands.length ? 'auto' : 'draw an arrow into it first'), ids.map(p => h('option', { value: p, selected: p === c.product }, PRODUCTS[p].name)));
-  if (!c.product) sel.value = '';
+  const sel = goodsPick(ids, c.product ?? '', { city: b.city, empty: cands.length > 1 ? 'choose (' + cands.length + ' options)' : cands.length ? 'auto' : 'draw an arrow into it first' });
   sel.addEventListener('change', () => act({ type: 'setCell', id: b.id, cell: i, product: (sel.value || null) as ProductId | null }));
   return sel;
 }
@@ -480,11 +610,59 @@ function nextLink(b: Building, i: number, j: number): 'ab' | 'ba' | 'plain' | 'n
   if (cur === 'none') return fw ? 'ab' : bw ? 'ba' : 'plain';
   if (cur === 'ab') return bw ? 'ba' : 'none'; return 'none';
 }
+/** Moves one share of a set (percent) to v and spreads the rest over the others in proportion (equally if they are all zero). */
+function reshare<T extends Record<string, number>>(cur: T, key: keyof T & string, v: number): T {
+  const others = Object.keys(cur).filter(k => k !== key); const rest = 100 - v; const tot = others.reduce((n, k) => n + cur[k], 0);
+  const out: Record<string, number> = { ...cur, [key]: v }; for (const k of others) out[k] = tot > 0 ? Math.round(cur[k] / tot * rest) : Math.round(rest / others.length);
+  return out as T;
+}
+/** A row with a slider for one share: the number follows while dragging; releasing sends the new split. */
+function shareRow(label: Node | string, value: number, note: string, onSet: (v: number) => void): HTMLElement {
+  const out = h('b', { style: 'width:42px;text-align:right;flex:none' }, value + '%');
+  const r = h('input', { type: 'range', min: 0, max: 100, step: 5, value, style: 'flex:1;min-width:90px' }) as HTMLInputElement;
+  r.addEventListener('input', () => { out.textContent = r.value + '%'; }); r.addEventListener('change', () => onSet(+r.value));
+  return h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, h('span', { style: 'min-width:150px' }, label), r, out, h('span', { class: 'muted small', style: 'min-width:90px' }, note));
+}
+/** A production line: what share of its output goes to each cell it feeds. */
+function lineSplit(b: Building, i: number, cell: LayoutCell): HTMLElement | null {
+  const L = b.layout!; const outs = outgoing(b, i).filter(k => L[k].m); if (outs.length < 2) return null;
+  const cur: Record<string, number> = Object.fromEntries(outs.map(k => [String(k), cell.split ? (cell.split[k] ?? 0) : Math.round(100 / outs.length)]));
+  const name = (k: number) => '→ #' + (k + 1) + ' ' + (CELL_NAME[L[k].m!] ?? L[k].m) + (L[k].product ? ' (' + PRODUCTS[L[k].product!].name + ')' : '');
+  return h('div', { class: 'col', style: 'gap:3px;border-top:1px solid #d6d0b8;padding-top:4px' },
+    h('div', { class: 'row', style: 'gap:6px' }, h('b', null, 'Send output to'), h('span', { class: 'muted small' }, cell.split ? 'shares of the line\'s output' : 'shared freely (first come, first served)'), h('span', { class: 'grow' }),
+      cell.split ? h('button', { class: 'mini', onclick: () => act({ type: 'setCell', id: b.id, cell: i, split: null }) }, 'Share freely') : null),
+    ...outs.map(k => shareRow(name(k), cur[String(k)], 'got ' + num(L[k].moved ?? 0) + ' last month', v => act({ type: 'setCell', id: b.id, cell: i, split: reshare(cur, String(k), v) }))));
+}
+/** An export cell: what share of its goods goes to the market, to other companies and to your own facilities. */
+function exportShares(b: Building, i: number, cell: LayoutCell): HTMLElement {
+  const a = cell.alloc ?? { market: 34, others: 33, own: 33 }; const d = cell.drawn;
+  const rows: [keyof ExportAlloc, string, boolean][] = [['market', 'World market', !!cell.world], ['others', 'Other companies', cell.listPrice != null], ['own', 'Your own facilities', true]];
+  return h('div', { class: 'col', style: 'gap:3px;border-top:1px solid #d6d0b8;padding-top:4px' },
+    h('div', { class: 'row', style: 'gap:6px' }, h('b', null, 'Share of the goods'), h('span', { class: 'muted small' }, cell.alloc ? 'each channel takes at most its share; what is left stays in stock' : 'no limits: whoever buys first takes it'), h('span', { class: 'grow' }),
+      cell.alloc ? h('button', { class: 'mini', onclick: () => act({ type: 'setCell', id: b.id, cell: i, alloc: null }) }, 'No limits') : h('button', { class: 'mini', onclick: () => act({ type: 'setCell', id: b.id, cell: i, alloc: a }) }, 'Set shares')),
+    ...(cell.alloc ? rows.map(([k, label, on]) => shareRow(h('span', { class: on ? '' : 'muted', title: on ? '' : k === 'market' ? 'Tick "Sell to world market" to use this share' : 'Tick "Sell to everyone" to use this share' }, label + (on ? '' : ' (off)')), a[k],
+      d ? 'took ' + num(d[k]) + ' this month' : '', v => act({ type: 'setCell', id: b.id, cell: i, alloc: reshare({ ...a } as Record<string, number>, k, v) as unknown as ExportAlloc }))) : []));
+}
+/** The cell of the Inputs table: what an import cell received last month, with the price per unit when the cell is the only one buying that product. */
+function receivedLast(b: Building, c: LayoutCell): HTMLElement {
+  const p = c.product!; const P = PRODUCTS[p]; const got = c.moved ?? 0; if (got < 0.05) return h('span', { class: 'muted' }, '0');
+  const hl = b.haul?.[p]; const alone = (b.layout ?? []).filter(x => x.m === 'import' && x.product === p).length === 1;
+  return h('div', null, h('b', null, num(got, 1) + ' ' + P.unit), hl && hl.qty > 0 && alone ? h('div', { class: 'muted small' }, money2(((hl.paid ?? 0) + (hl.value ?? 0)) / hl.qty) + ' + ' + money2(hl.cost / hl.qty) + ' transport per ' + P.unit) : null);
+}
+/** How much an import cell bought last month, what it cost per unit, and how that compares with its buying capacity. */
+function importedLast(b: Building, i: number, cell: LayoutCell): Node {
+  const p = cell.product!; const P = PRODUCTS[p]; const got = cell.moved ?? 0; const cap = P.cap * 3 * staffRatio(b, i); // what the cell can buy in a month
+  if (got < 0.05) return h('span', { class: cell.source ? 'muted' : 'bad' }, cell.source ? 'nothing (' + num(cap) + ' ' + P.unit + ' of buying capacity)' : 'nothing: choose a source');
+  const hl = b.haul?.[p]; const alone = (b.layout ?? []).filter(c => c.m === 'import' && c.product === p).length === 1; // the deliveries are booked per product, so the price is only the cell's own when it is the only one
+  return h('span', null, h('b', null, num(got, 1) + ' ' + P.unit), ' of ' + num(cap) + ' buying capacity (' + Math.round(Math.min(100, got / Math.max(1, cap) * 100)) + '%)',
+    hl && hl.qty > 0 && alone ? h('span', { class: 'muted' }, ' · ' + money2(((hl.paid ?? 0) + (hl.value ?? 0)) / hl.qty) + ' goods + ' + money2(hl.cost / hl.qty) + ' transport per ' + P.unit + ((hl.value ?? 0) > 0 ? ' (own supplier at market price)' : '')) : null);
+}
 function layoutTab(b: Building): HTMLElement {
   if (selBuilding !== b.id) { selBuilding = b.id; selCell = -1; }
   const L = b.layout ?? []; const st = moduleStats(b); const NG = gridN(b), SZ = NG * CELL + (NG - 1) * GAP; // 2x2 downtown, 3x3 suburb, 4x4 elsewhere
-  const cv = crisp(h('canvas', { style: 'cursor:pointer;background:#e9e6dc;flex:none;outline:2px inset #8a8470;margin:2px' }), SZ, SZ); // fixed size, never scaled by CSS: crisp text and exact hit-testing
-  const g = cv.getContext('2d')!; let hovCell = -1, hovEdge = '';
+  const Z = NG === 2 ? 1.6 : 1; // a 2x2 layout is drawn bigger (same drawing, zoomed: hit-testing scales with it)
+  const cv = crisp(h('canvas', { style: 'cursor:pointer;background:#e9e6dc;flex:none;outline:2px inset #8a8470;margin:2px' }), SZ * Z, SZ * Z); // fixed size, never scaled by CSS: crisp text and exact hit-testing
+  const g = cv.getContext('2d')!; g.scale(Z, Z); let hovCell = -1, hovEdge = '';
   const pos = (i: number) => ({ x: (i % NG) * (CELL + GAP), y: Math.floor(i / NG) * (CELL + GAP) });
   const canLink = (i: number, j: number) => linkable(L[i].m, L[j].m);
   const edges: [number, number][] = []; for (let i = 0; i < NG * NG; i++) { if (i % NG < NG - 1) edges.push([i, i + 1]); if (i + NG < NG * NG) edges.push([i, i + NG]); const cx = i % NG, cy = Math.floor(i / NG); if (cx < NG - 1 && cy < NG - 1) edges.push([i, i + NG + 1]); if (cx > 0 && cy < NG - 1) edges.push([i, i + NG - 1]); }
@@ -576,6 +754,7 @@ function layoutTab(b: Building): HTMLElement {
       pd ? h('div', { class: 'row' }, h('span', { style: 'min-width:140px' }, 'Sell to everyone'), h('input', { type: 'checkbox', checked: cell.listPrice != null, onchange: (e: Event) => act({ type: 'setCell', id: b.id, cell: selCell, price: (e.target as HTMLInputElement).checked ? +ref.toFixed(2) : null }) }),
         cell.listPrice != null ? numInput(cell.listPrice, p => act({ type: 'setCell', id: b.id, cell: selCell, price: p }), { step: 0.5, min: 0.01, style: 'width:80px' }) : null, h('span', { class: 'muted' }, 'ref ' + money2(ref))) : null,
       pd ? h('div', { class: 'row' }, h('span', { style: 'min-width:140px' }, 'Sell to world market'), h('input', { type: 'checkbox', checked: !!cell.world, onchange: (e: Event) => act({ type: 'setWorldSell', id: b.id, cell: selCell, on: (e.target as HTMLInputElement).checked }) }), h('span', { class: 'muted' }, '~' + money2(worldPrice(v0 as any, cell.product!)) + ' for what nobody buys')) : null,
+      pd ? exportShares(b, selCell, cell) : null,
       workerRow());
   } else if (cell && cell.m === 'warehouse') {
     const sel = cellPicker(b, selCell);
@@ -585,7 +764,7 @@ function layoutTab(b: Building): HTMLElement {
   } else if (cell && cell.m && cell.m !== 'line' && cell.m !== 'import') cfg = h('div', { class: 'cellcfg' }, h('b', null, 'Cell #' + (selCell + 1) + ' · ' + MODULES[cell.m].name), workerRow());
   if (cell && (cell.m === 'line' || cell.m === 'import')) {
     if (cell.m === 'line') {
-      const sel = productSelect(PRODUCT_LIST.filter(p => p.kind !== 'raw').map(p => p.id), cell.product ?? b.product!, p => act({ type: 'setCell', id: b.id, cell: selCell, product: p }), true);
+      const sel = productSelect(PRODUCT_LIST.filter(p => p.kind !== 'raw').map(p => p.id), cell.product ?? b.product!, p => act({ type: 'setCell', id: b.id, cell: selCell, product: p }), true, b);
       const rec = cell.product ? Object.entries(PRODUCTS[cell.product].recipe).map(([k, q]) => q + ' ' + PRODUCTS[k as ProductId].name).join(' + ') : '';
       const e = cell.effort ?? 100, rate = cell.rate ?? 100, fe = effortFx(e), P = cell.product ? PRODUCTS[cell.product] : null;
       const uc = cell.product ? unitCost(b, cell.product) : null; const ucE = uc ? uc.materials * fe.inputs + uc.labour / fe.speed : 0;
@@ -593,12 +772,15 @@ function layoutTab(b: Building): HTMLElement {
         h('div', { class: 'row' }, h('span', { style: 'min-width:110px' }, 'Output limit'), squares(rate, 0, 100, 10, r => act({ type: 'setCell', id: b.id, cell: selCell, rate: r }), () => '#2e8b3a', 'Output limit: click a square'), h('b', null, rate + '%'), h('span', { class: 'muted' }, 'of capacity')),
         h('div', { class: 'row' }, h('span', { style: 'min-width:110px' }, 'Quality effort'), squares(e, EFFORT_MIN - 10, EFFORT_MAX, 10, x => act({ type: 'setCell', id: b.id, cell: selCell, effort: Math.max(EFFORT_MIN, x) }), v => v > 100 ? '#d9a400' : v === 100 ? '#2e8b3a' : '#6b8fc4', 'Quality effort: click a square (the green one is normal)'), h('b', null, e + '%'),
           h('span', { class: 'muted' }, (fe.q >= 0 ? '+' : '') + Math.round(fe.q) + ' quality · ' + Math.round(fe.inputs * 100) + '% ingredients · ' + Math.round(fe.speed * 100) + '% speed')),
+        lineSplit(b, selCell, cell),
         P ? h('div', { class: 'note' }, 'Last month: made ' + num(cell.made ?? 0) + ' of ' + num(lineCap(b, selCell)) + ' ' + P.unit + ((cell.made ?? 0) > 0 ? ' at quality ' + Math.round(cell.madeQ ?? 0) : '') + ' · cost about ' + money2(ucE) + ' per ' + P.unit + ' at this effort (ref. price ' + money2(P.basePrice * v0.market[cell.product!].idx) + ').') : null,
         workerRow());
     } else {
       const sel = cellPicker(b, selCell);
-      cfg = h('div', { class: 'cellcfg' }, h('b', null, 'Cell #' + (selCell + 1) + ' · import'), h('div', { class: 'row' }, 'Imports', sel, cell.product ? sourceSelect(b, cell.product, cell.source ?? '', src => act({ type: 'setCell', id: b.id, cell: selCell, source: src })) : ''),
-        cell.product ? h('div', { class: 'note' }, 'Buffer ' + num(cell.stock?.qty ?? 0) + ' / ' + num(impCap(b, selCell)) + ' ' + PRODUCTS[cell.product].unit + ' · quality ' + (cell.stock?.q ?? 0).toFixed(0) + '. A small stock bought ahead with spare buying capacity; lines use it first. A warehouse keeps forty times as much.') : h('div', { class: 'note' }, 'Link this cell to a production line (or pick a product) to choose the source.'), workerRow());
+      cfg = h('div', { class: 'cellcfg' }, h('b', null, 'Cell #' + (selCell + 1) + ' · import'), h('div', { class: 'row' }, 'Imports', sel, cell.product ? sourceSelect(b, cell.product, cell.source ?? '', src => act({ type: 'setCell', id: b.id, cell: selCell, source: src })) : '',
+          cell.product ? h('button', { class: 'mini', disabled: !cell.source, title: 'Open the supplier on the map', onclick: () => goToSource(cell.source ?? '') }, '➜ Supplier') : null),
+        cell.product ? h('div', { class: 'col', style: 'gap:3px' }, h('div', { class: 'note' }, 'Buffer ' + num(cell.stock?.qty ?? 0) + ' / ' + num(impCap(b, selCell)) + ' ' + PRODUCTS[cell.product].unit + ' · quality ' + (cell.stock?.q ?? 0).toFixed(0) + '. A small stock bought ahead with spare buying capacity; lines use it first. A warehouse keeps forty times as much.'),
+          h('div', { class: 'small' }, h('b', null, 'Imported last month: '), importedLast(b, selCell, cell))) : h('div', { class: 'note' }, 'Link this cell to a production line (or pick a product) to choose the source.'), workerRow());
     }
   }
   const nm = (i: number) => '#' + (i + 1) + ' ' + (L[i].m ? MODULES[L[i].m!].name + (L[i].product ? ' (' + PRODUCTS[L[i].product!].name + ')' : '') : '');

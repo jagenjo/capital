@@ -1,11 +1,14 @@
 import { tr } from './i18n.js';
+import type { Building } from '../../shared/types.js';
 import { prodImg, hasPhoto, facImg, personImg } from './prodimg.js';
+import { logoEl } from './logo.js';
 import { productCard, offersOf } from './prodcard.js';
-import { PRODUCT_LIST, PRODUCTS, BUILDINGS, defOf, LENDERS, type Lender, type ProductId } from '../../shared/data.js';
-import { requiredWorkers, layoutIssues, harbourStocks, worldPrice, worldVolume, WORLD_DROP, loanOffer, loanDue, collateralValue, pledgedTo, MAX_LOANS } from '../../shared/engine.js';
+import { PRODUCT_LIST, PRODUCTS, BUILDINGS, defOf, LENDERS, CATEGORIES, CATEGORY_NAME, type Category, type Lender, type ProductId } from '../../shared/data.js';
+import { requiredWorkers, layoutIssues, harbourStocks, worldPrice, worldVolume, WORLD_DROP, loanOffer, loanDue, collateralValue, pledgedTo, MAX_LOANS, buildingResult } from '../../shared/engine.js';
 import { h, money, money2, num, asset, cls, crisp, toast } from './util.js';
 import { S, act, companyOf } from './state.js';
 import { focusTile } from './worldmap.js';
+import { dealForm } from './deals.js';
 import { pie } from './analytics.js';
 import { contractItem, openEditor } from './desk.js';
 import { conversationPanel, unreadFrom } from './messages.js';
@@ -14,23 +17,28 @@ type Kid = Node | string | number | null | undefined | false;
 
 // ---------- Buildings list
 let bView: 'list' | 'cards' = localStorage.getItem('capital.bview') === 'cards' ? 'cards' : 'list';
+/** What is wrong with one of your facilities (shown on its card in My buildings and on its node in the supply chain). */
+export function buildingIssues(b: Building): string[] {
+  const v = S.view!; const need = requiredWorkers(b); const issues: string[] = [];
+  const opens = b.building ?? (b.mall ? v.malls.find(m => m.id === b.mall)?.opensIn : 0) ?? 0; if (opens) issues.push('🚧 opens in ' + opens + ' mo');
+  if (!opens && b.type !== 'rd' && b.workers < need) issues.push('understaffed');
+  if (b.condition < 60) issues.push('poor condition');
+  if (b.type === 'store' && !b.slots.some(s => s.product)) issues.push('empty shelves');
+  if (b.report.note.includes('short')) issues.push('input shortage');
+  if (b.type === 'store' ? b.slots.some(s => s.product && !s.source) : b.type === 'factory' && layoutIssues(b, v.cities).length) issues.push(b.type === 'factory' ? 'layout: supply problem' : 'no source selected');
+  if (b.type === 'store' && b.slots.some(s => s.product && s.source.startsWith('harbour:') && !harbourStocks(v.cities, s.source, s.product))) issues.push('harbour sold out');
+  if (b.type !== 'store' && b.type !== 'rd' && b.stock.qty > 0 && b.listPrice == null) issues.push('not for sale');
+  return issues;
+}
 export function buildingsScreen(): HTMLElement {
   const v = S.view!;
   if (!v.buildings.length) return h('div', { class: 'panel' }, 'You have no buildings yet. Go to the Map tab, pick a tile and buy a lot.');
-  const total = v.buildings.reduce((a, b) => a + b.report.revenue - b.report.purchases - b.report.wages - b.report.maint, 0);
+  const total = v.buildings.reduce((a, b) => a + buildingResult(b.report), 0);
   // raw-material facilities first (farms, mines...), then factories, then shops, then R&D and the rest
   const GROUP: Record<string, number> = { farm: 0, forest: 0, mine: 0, copper: 0, quarry: 0, rare: 0, oil: 0, factory: 1, store: 2, supermarket: 2 };
   const rows = [...v.buildings].sort((a, b) => (GROUP[a.type] ?? 3) - (GROUP[b.type] ?? 3) || a.type.localeCompare(b.type) || a.city - b.city || a.name.localeCompare(b.name));
   const info = (b: typeof rows[number]) => {
-    const res = b.report.revenue - b.report.purchases - b.report.wages - b.report.maint; const need = requiredWorkers(b); const issues: string[] = [];
-    const opens = b.building ?? (b.mall ? v.malls.find(m => m.id === b.mall)?.opensIn : 0) ?? 0; if (opens) issues.push('🚧 opens in ' + opens + ' mo');
-    if (!opens && b.type !== 'rd' && b.workers < need) issues.push('understaffed');
-    if (b.condition < 60) issues.push('poor condition');
-    if (b.type === 'store' && !b.slots.some(s => s.product)) issues.push('empty shelves');
-    if (b.report.note.includes('short')) issues.push('input shortage');
-    if (b.type === 'store' ? b.slots.some(s => s.product && !s.source) : b.type === 'factory' && layoutIssues(b, v.cities).length) issues.push(b.type === 'factory' ? 'layout: supply problem' : 'no source selected');
-    if (b.type === 'store' && b.slots.some(s => s.product && s.source.startsWith('harbour:') && !harbourStocks(v.cities, s.source, s.product))) issues.push('harbour sold out');
-    if (b.type !== 'store' && b.type !== 'rd' && b.stock.qty > 0 && b.listPrice == null) issues.push('not for sale');
+    const res = buildingResult(b.report); const need = requiredWorkers(b); const issues = buildingIssues(b);
     const products = b.type === 'store' ? b.slots.filter(s => s.product).map(s => PRODUCTS[s.product!].name).join(', ') || '—' : b.product ? PRODUCTS[b.product].name : '';
     const stock = b.type === 'store' ? num(b.slots.reduce((a, s) => a + s.stock.qty, 0)) : num(b.stock.qty);
     const made = b.type === 'store' ? num(b.report.sold) + ' sold' : num(b.report.produced);
@@ -45,7 +53,7 @@ export function buildingsScreen(): HTMLElement {
         h('td', null, h('span', { class: 'tag', style: 'background:' + defOf(b).color }), b.name), h('td', null, v.cities[b.city].name), h('td', null, i.products),
         h('td', null, i.manager ?? (b.type === 'store' || b.type === 'rd' ? '' : h('span', { class: 'muted' }, '—'))),
         h('td', { class: 'num' }, b.workers + '/' + (b.type === 'rd' ? '–' : i.need)), h('td', { class: 'num' }, b.condition.toFixed(0) + '%'),
-        h('td', { class: 'num' }, i.stock), h('td', { class: 'num' }, i.made), h('td', { class: 'num' }, money(b.report.revenue)),
+        h('td', { class: 'num' }, i.stock), h('td', { class: 'num' }, i.made), h('td', { class: 'num', title: (b.report.internalOut ?? 0) > 0 ? 'Cash sales ' + money(b.report.revenue) + ' + goods passed to your own buildings ' + money(b.report.internalOut!) + ' (at market price)' : '' }, money(b.report.revenue + (b.report.internalOut ?? 0))),
         h('td', { class: 'num ' + cls(i.res) }, money(i.res)), h('td', { class: 'bad small' }, i.issues.join(', '))); })));
   const cards = h('div', { class: 'bcards' }, rows.map(b => { const i = info(b);
     const pic = b.product && b.type !== 'store' && b.type !== 'rd' && hasPhoto(b.product) ? prodImg(b.product, 300, 110, 'display:block;width:100%') : facImg(b.type, 300, 110, 'display:block;width:100%');
@@ -54,8 +62,9 @@ export function buildingsScreen(): HTMLElement {
       h('div', { class: 'bc-prod' }, i.products || defOf(b).name),
       h('div', { class: 'bc-grid' }, h('span', null, 'Staff'), h('b', null, b.workers + '/' + (b.type === 'rd' ? '–' : i.need)), h('span', null, 'Condition'), h('b', null, b.condition.toFixed(0) + '%'),
         h('span', null, 'Stock'), h('b', null, i.stock), h('span', null, b.type === 'store' ? 'Sold' : 'Produced'), h('b', null, i.made),
-        h('span', null, 'Revenue'), h('b', null, money(b.report.revenue)), h('span', null, 'Result'), h('b', { class: cls(i.res) }, money(i.res))),
+        h('span', null, 'Revenue'), h('b', { title: (b.report.internalOut ?? 0) > 0 ? 'Includes ' + money(b.report.internalOut!) + ' of goods passed to your own buildings, at market price' : '' }, money(b.report.revenue + (b.report.internalOut ?? 0))), h('span', null, 'Result'), h('b', { class: cls(i.res) }, money(i.res))),
       i.manager ? h('div', { class: 'note' }, 'Manager: ' + i.manager) : null,
+      (() => { const ids = (v.ideas ?? []).filter(x => x.building === b.id).sort((x, y) => (x.role === 'manager' ? 0 : 1) - (y.role === 'manager' ? 0 : 1) || y.w - x.w); const t = ids[0]; return t ? h('div', { class: 'bc-idea ' + (t.tone === 'bad' ? 'bad' : t.tone === 'good' ? 'good' : ''), title: t.who + ' (' + t.role + ')' }, personImg(t.portrait, 38, 'flex:none;border:2px solid #444'), h('span', null, t.text)) : null; })(),
       i.issues.length ? h('div', { class: 'bad small' }, '⚠ ' + i.issues.join(', ')) : null); }));
   return h('div', { class: 'panel' }, h('h2', null, 'Your buildings (' + rows.length + ') — last month operating result ', h('span', { class: cls(total) }, money(total))), toggle, bView === 'cards' ? cards : table);
 }
@@ -63,12 +72,9 @@ export function buildingsScreen(): HTMLElement {
 // ---------- Market
 let mFilter: ProductId | '' = '';
 let mSearch = '';
-type MType = '' | 'raw' | 'manu' | 'tech' | 'food';
-const FOOD: string[] = ['grain', 'corn', 'vegetables', 'fruits', 'sugar', 'livestock', 'bread', 'meat', 'dairy', 'pastry', 'beverages', 'alcohol', 'ultrafood', 'canned']; // farm produce and the foods made from it
+type MType = '' | Category;
 let mType: MType = '';
-/** Product groups: Resources (raw materials), Technology (hi-tech goods that need research), Manufacture (everything else that is made). */
-const typeOf = (p: { kind: string; research?: number }): MType => p.kind === 'raw' ? 'raw' : p.research ? 'tech' : 'manu';
-const matchesSearch = (p: { id?: string; name: string; kind: string; research?: number }) => (!mType || (mType === 'food' ? FOOD.includes(p.id ?? '') : typeOf(p) === mType)) && (!mSearch || (tr(p.name) + ' ' + p.name + ' ' + p.kind).toLowerCase().includes(mSearch.toLowerCase()));
+const matchesSearch = (p: { id?: string; name: string; kind: string; category?: Category; research?: number }) => (!mType || p.category === mType) && (!mSearch || (tr(p.name) + ' ' + p.name + ' ' + p.kind).toLowerCase().includes(mSearch.toLowerCase()));
 /** Text box that filters the product rows of the Market tab; keeps focus while the list is redrawn. */
 const searchBox = () => { const i = h('input', { type: 'text', placeholder: tr('Filter products…'), value: mSearch, style: 'width:220px', oninput: (e: Event) => { mSearch = (e.target as HTMLInputElement).value; const pos = (e.target as HTMLInputElement).selectionStart; S.render(); const n = document.querySelector<HTMLInputElement>('input.msearch'); n?.focus(); n?.setSelectionRange(pos, pos); } }); i.classList.add('msearch'); return i; };
 /** Products somebody on the map makes right now (finished facilities only: farms, mines, factories...). */
@@ -97,7 +103,7 @@ let marketView: 'local' | 'world' = 'local';
 export function marketHub(): HTMLElement {
   const btn = (k: 'local' | 'world', label: string) => h('button', { class: marketView === k ? 'primary' : '', onclick: () => { marketView = k; S.render(); } }, label);
   return h('div', null, h('div', { class: 'row', style: 'gap:4px;margin-bottom:8px' }, btn('local', 'Local market'), btn('world', 'World market')),
-    h('div', { class: 'row', style: 'gap:6px;margin-bottom:8px' }, searchBox(), (['', 'food', 'raw', 'manu', 'tech'] as MType[]).map(k => h('button', { class: 'mini' + (mType === k ? ' primary' : ''), onclick: () => { mType = k; S.render(); } }, k === '' ? 'All' : k === 'food' ? 'Food' : k === 'raw' ? 'Resources' : k === 'manu' ? 'Manufacture' : 'Technology'))), marketView === 'local' ? marketScreen() : worldScreen());
+    h('div', { class: 'row', style: 'gap:6px;margin-bottom:8px' }, searchBox(), (['', ...CATEGORIES.map(c => c.id)] as MType[]).map(k => h('button', { class: 'mini' + (mType === k ? ' primary' : ''), title: k ? CATEGORIES.find(c => c.id === k)!.desc : 'Every good', onclick: () => { mType = k; S.render(); } }, k === '' ? 'All' : CATEGORY_NAME[k]))), marketView === 'local' ? marketScreen() : worldScreen());
 }
 /** Pie of what was sold last month: the units of the selected product split by company (or, with no product selected, the units of every product). */
 function salesPie(kind: 'local' | 'world'): HTMLElement {
@@ -160,10 +166,10 @@ function sellersPanel(): HTMLElement | null {
 }
 export function marketScreen(): HTMLElement {
   const v = S.view!;
-  const prodTable = h('table', null, h('thead', null, h('tr', null, ['Product', 'Type', 'Market index', 'Reference price', 'Import price', 'Retail ref.', 'Demand idx', 'My tech', 'My brand'].map((x, i) => h('th', { class: i > 1 ? 'num' : '' }, x)))),
-    h('tbody', null, twoGroups(PRODUCT_LIST.filter(matchesSearch), producedOnMap(), 9, p => { const m = v.market[p.id]; return h('tr', { class: 'clickable' + (mFilter === p.id ? ' sel' : ''), onclick: () => { mFilter = mFilter === p.id ? '' : p.id; S.render(); } },
-      h('td', null, prodImg(p.id, 34, 22, 'margin-right:6px'), p.name), h('td', null, p.kind),
-      h('td', { class: 'num ' + (m.idx > 1.05 ? 'bad' : m.idx < 0.95 ? 'good' : '') }, m.idx.toFixed(2)), h('td', { class: 'num' }, money2(p.basePrice * m.idx)), h('td', { class: 'num' }, money2(m.importPrice)),
+  const prodTable = h('table', { class: 'prodtable' }, h('thead', null, h('tr', null, ['Product', 'Reference price', 'Import price', 'Retail ref.', 'Demand idx', 'My tech', 'My brand'].map((x, i) => h('th', { class: i > 0 ? 'num' : '' }, x)))),
+    h('tbody', null, twoGroups(PRODUCT_LIST.filter(matchesSearch), producedOnMap(), 7, p => { const m = v.market[p.id]; return h('tr', { class: 'clickable' + (mFilter === p.id ? ' sel' : ''), onclick: () => { mFilter = mFilter === p.id ? '' : p.id; S.render(); } },
+      h('td', null, prodImg(p.id, 34, 22, 'margin-right:6px'), p.name),
+      h('td', { class: 'num' }, money2(p.basePrice * m.idx)), h('td', { class: 'num' }, money2(m.importPrice)),
       h('td', { class: 'num' }, p.kind === 'consumer' ? money2(m.retail) : '–'), h('td', { class: 'num' }, p.kind === 'consumer' ? m.demand.toFixed(2) : '–'),
       h('td', { class: 'num' }, v.me.tech[p.id].toFixed(0)), h('td', { class: 'num' }, v.me.brand[p.id].toFixed(0))); }, ['Produced on the map', 'somebody makes it right now'], ['Not produced yet', 'import it or build the first factory']) ));
   const ls = v.listings.filter(l => !mFilter || l.product === mFilter).sort((a, b) => a.product.localeCompare(b.product) || a.price - b.price);
@@ -183,15 +189,15 @@ export function worldScreen(): HTMLElement {
   const row = (p: typeof PRODUCT_LIST[number]) => {
     const m = v.market[p.id], wp = worldPrice(v as any, p.id), vol = worldVolume(p.id), sold = m.worldSold ?? 0, fill = Math.min(1, sold / vol), ref = p.basePrice * m.idx;
     return h('tr', { class: 'clickable' + (mFilter === p.id ? ' sel' : ''), onclick: () => { mFilter = mFilter === p.id ? '' : p.id; S.render(); } },
-      h('td', null, prodImg(p.id, 34, 22, 'margin-right:6px'), p.name), h('td', null, p.kind),
+      h('td', null, prodImg(p.id, 34, 22, 'margin-right:6px'), p.name),
       h('td', { class: 'num' }, money2(ref)), h('td', { class: 'num good' }, money2(wp)), h('td', { class: 'num muted' }, money2(wp * (1 - WORLD_DROP))),
       h('td', { class: 'num' }, money2(m.importPrice)),
       h('td', null, h('div', { style: 'width:110px;height:9px;background:#d8d3c0;display:inline-block;vertical-align:middle' }, h('div', { style: 'height:100%;width:' + Math.round(fill * 100) + '%;background:' + (fill > 0.7 ? '#b3261e' : '#4a8f3f') })), ' ', num(sold) + ' / ' + num(vol) + ' ' + p.unit),
       h('td', { class: 'num' }, mine(p.id) || '–'));
   };
-  const rows = twoGroups(PRODUCT_LIST.filter(matchesSearch), importedGoods(), 8, row, ['Being imported', 'the harbours have it in stock'], ['Not imported', 'no harbour stocks it']);
+  const rows = twoGroups(PRODUCT_LIST.filter(matchesSearch), importedGoods(), 7, row, ['Being imported', 'the harbours have it in stock'], ['Not imported', 'no harbour stocks it']);
   return h('div', { class: 'col' }, h('div', { class: 'row', style: 'align-items:flex-start;gap:10px' }, h('div', { class: 'panel grow', style: 'min-width:0' }, h('h2', null, 'World market'),
-    h('table', null, h('thead', null, h('tr', null, ['Product', 'Type', 'Reference', 'World price (empty)', 'World price (full)', 'Import price', 'Sold last month / monthly volume', 'My sellers'].map((x, i) => h('th', { class: i > 1 && i < 6 || i === 7 ? 'num' : '' }, x)))), h('tbody', null, rows)),
+    h('table', null, h('thead', null, h('tr', null, ['Product', 'Reference', 'World price (empty)', 'World price (full)', 'Import price', 'Sold last month / monthly volume', 'My sellers'].map((x, i) => h('th', { class: i > 0 && i < 5 || i === 6 ? 'num' : '' }, x)))), h('tbody', null, rows)),
     h('div', { class: 'note' }, 'The world market buys leftover stock at ' + Math.round(worldPrice(v as any, 'grain') / (PRODUCTS.grain.basePrice * v.market.grain.idx) * 100) + '% of the reference price, scaled by quality. The more of a good that is dumped on it in a month, the lower the price falls (down to the "full" price). Switch it on per building (Production tab) or per export cell.')), salesPie('world')), trendPanels());
 }
 
@@ -342,12 +348,21 @@ function chart(cv: HTMLCanvasElement) {
 
 // ---------- Competitors: ranking, company profile, contracts and mail
 let rankSel = '';
+/** Friendliness of an AI company towards you (-100..100): a centred bar and a word. */
+const friendWord = (f: number) => f <= -60 ? 'Hostile' : f <= -20 ? 'Unfriendly' : f < 20 ? 'Neutral' : f < 60 ? 'Friendly' : 'Allied';
+export function friendChip(f: number): HTMLElement {
+  const col = f < -5 ? '#b33' : f > 5 ? '#2a8a3a' : '#888'; const w = Math.abs(f) / 2;
+  return h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap', title: `${f > 0 ? '+' : ''}${f}: ${friendWord(f)}. Honour your contracts to raise it; breaking them, or competing with the same products, lowers it.` },
+    h('span', { style: 'position:relative;display:inline-block;width:50px;height:8px;background:#ccc6ad;border:1px solid #8b856c' }, h('span', { style: `position:absolute;top:0;bottom:0;${f >= 0 ? 'left:50%' : `right:50%`};width:${w}%;background:${col}` }), h('span', { style: 'position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#444' })),
+    h('span', { style: `color:${col};font-size:12px` }, friendWord(f) + ' (' + (f > 0 ? '+' : '') + f + ')'));
+}
 export function rankingsScreen(): HTMLElement {
   const v = S.view!; const rows = [...v.companies].sort((a, b) => Number(a.bankrupt) - Number(b.bankrupt) || b.netWorth - a.netWorth);
   if (!rows.some(c => c.id === rankSel)) rankSel = rows.find(c => c.id !== v.me.id && unreadFrom(c.id) > 0)?.id ?? rows.find(c => c.id !== v.me.id)?.id ?? v.me.id; // first visit: whoever wrote to you, else the leader
-  const table = h('div', { class: 'panel' }, h('h2', null, 'Competitors'), h('table', null, h('thead', null, h('tr', null, ['#', '', 'Company', 'Type', 'Net worth', 'Buildings', 'Status'].map((x, i) => h('th', { class: i === 4 || i === 5 ? 'num' : '' }, x)))),
+  const table = h('div', { class: 'panel' }, h('h2', null, 'Competitors'), h('table', null, h('thead', null, h('tr', null, ['#', '', 'Company', 'Type', 'Net worth', 'Buildings', 'Friendliness', 'Status'].map((x, i) => h('th', { class: i === 4 || i === 5 ? 'num' : '', title: i === 6 ? 'How much this AI company likes you: it grows with contracts you honour and falls when you break them or sell the same products as they do.' : '' }, x)))),
     h('tbody', null, rows.map((c, i) => h('tr', { class: 'clickable' + (c.id === rankSel ? ' sel' : ''), title: 'Show this company', onclick: () => { rankSel = c.id; S.render(); } }, h('td', null, i + 1), h('td', null, personImg(c.portrait, 30, 'border:2px solid ' + c.color)),
-      h('td', null, c.name, c.id === v.me.id ? h('span', { class: 'muted' }, ' (you)') : null, unreadFrom(c.id) > 0 ? h('span', { class: 'badge', title: 'Unread messages' }, '✉ ' + unreadFrom(c.id)) : null), h('td', null, c.isAI ? 'AI' : 'Player'), h('td', { class: 'num' }, money(c.netWorth)), h('td', { class: 'num' }, c.buildings),
+      h('td', null, c.logo ? logoEl(c, 18) : null, c.logo ? ' ' : null, c.name, c.id === v.me.id ? h('span', { class: 'muted' }, ' (you)') : null, unreadFrom(c.id) > 0 ? h('span', { class: 'badge', title: 'Unread messages' }, '✉ ' + unreadFrom(c.id)) : null), h('td', null, c.isAI ? 'AI' : 'Player'), h('td', { class: 'num' }, money(c.netWorth)), h('td', { class: 'num' }, c.buildings),
+      h('td', null, c.friend == null ? '' : friendChip(c.friend)),
       h('td', null, c.bankrupt ? h('span', { class: 'bad' }, 'bankrupt') : c.isAI ? '' : c.ready ? h('span', { class: 'good' }, 'ready') : c.online ? 'planning…' : h('span', { class: 'muted' }, 'offline')))))),
     h('div', { class: 'note' }, v.settings.targetNetWorth > 0 ? 'Goal: first to ' + money(v.settings.targetNetWorth) + ' net worth, or richest after ' + v.settings.maxMonths + ' months.' : 'Richest company after ' + v.settings.maxMonths + ' months wins.'));
   return h('div', { class: 'grid2' }, table, companyCard(rankSel, rows.findIndex(c => c.id === rankSel) + 1));
@@ -373,8 +388,8 @@ function companyCard(id: string, rank: number): HTMLElement {
   return h('div', { class: 'col', style: 'gap:10px' },
     h('div', { class: 'panel col' },
       h('div', { class: 'row', style: 'gap:12px;align-items:center' }, personImg(c.portrait, 56, 'border:3px solid ' + c.color),
-        h('div', null, h('h2', { style: 'margin:0' }, c.name, isMe ? h('span', { class: 'muted' }, ' (you)') : null), h('div', { class: 'muted small' }, '#' + rank + ' · ' + (c.isAI ? 'AI company' : 'Player') + (c.bankrupt ? ' · bankrupt' : '')))),
-      h('div', { class: 'kv' }, h('label', null, 'Net worth'), h('b', null, money(c.netWorth)), h('label', null, 'Share price'), h('div', null, money2(c.price) + ' · market cap ' + money(c.price * c.shares)),
+        h('div', null, h('h2', { style: 'margin:0;display:flex;align-items:center;gap:6px' }, c.logo ? logoEl(c, 28) : null, c.name, isMe ? h('span', { class: 'muted' }, ' (you)') : null), h('div', { class: 'muted small' }, '#' + rank + ' · ' + (c.isAI ? 'AI company' : 'Player') + (c.bankrupt ? ' · bankrupt' : '')))),
+      h('div', { class: 'kv' }, h('label', null, 'Net worth'), h('b', null, money(c.netWorth)), c.friend != null ? h('label', null, 'Friendliness') : null, c.friend != null ? friendChip(c.friend) : null, h('label', null, 'Share price'), h('div', null, money2(c.price) + ' · market cap ' + money(c.price * c.shares)),
         h('label', null, 'Facilities'), h('div', null, h('b', null, String(bs.length)), bs.length ? ' in ' + cities.size + (cities.size === 1 ? ' city' : ' cities') + ': ' + [...kinds].map(([k, n]) => n + ' ' + k.toLowerCase()).join(', ') : ''),
         !isMe ? h('label', null, 'Your stake') : null, !isMe ? h('div', null, mineHeld ? num(mineHeld) + ' shares (' + (mineHeld / c.shares * 100).toFixed(1) + '%)' : 'none', theirs ? h('span', { class: theirs / myCo.shares > 0.3 ? 'bad' : '' }, ' · they hold ' + (theirs / myCo.shares * 100).toFixed(1) + '% of yours') : null) : null),
       !isMe && !c.bankrupt ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
@@ -382,6 +397,7 @@ function companyCard(id: string, rank: number): HTMLElement {
         h('button', { onclick: () => { S.tab = 'stocks'; S.render(); } }, 'Stock market')) : null),
     h('div', { class: 'panel col' }, h('h2', null, 'Products'),
       products.length ? h('table', null, h('thead', null, h('tr', null, ['Product', '', 'Shelf price', 'Sold last month'].map((x, i) => h('th', { class: i > 1 ? 'num' : '' }, x)))), h('tbody', null, prodRows)) : h('div', { class: 'muted' }, 'Nothing on sale yet.')),
+    !isMe && !c.bankrupt ? dealForm(id) : null,
     !isMe ? h('div', { class: 'panel col' }, h('h2', null, 'Contracts with you'), contractFolder(deals.map(contractItem), 'No contracts with ' + c.name + (c.name.endsWith('.') ? '' : '.'))) : null,
     !isMe ? conversationPanel(id) : null);
 }

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Draws the product atlas from the manifest written by tools/atlas.ts: usage: atlas.py manifest.json out.png
+"""Draws the product atlas from the manifest written by tools/atlas.ts: usage: atlas.py manifest.json out.png [base.png]
+With base.png (--fill), the existing atlas is kept as it is and only its empty (fully transparent) slots are drawn: hand-made art stays.
 Cells are packed edge to edge (no padding). A product with a photo gets it (cropped to the cell); one without gets a framed cell with its name
 in the middle. Slots with no product (room for future ones) stay transparent."""
 import json, sys, textwrap
@@ -14,10 +15,16 @@ def font(size):
         except OSError: pass
     return ImageFont.load_default(size)
 
-atlas = Image.new('RGBA', (cols * cw, rows * ch), (0, 0, 0, 0))
+base = Image.open(sys.argv[3]).convert('RGBA') if len(sys.argv) > 3 else None
+atlas = base.copy() if base else Image.new('RGBA', (cols * cw, rows * ch), (0, 0, 0, 0))
+filled = []
 d = ImageDraw.Draw(atlas)
 for slot, p in enumerate(m['products']):
     x, y = (slot % cols) * cw, (slot // cols) * ch
+    if p.get('empty'):                                                               # a removed entry: its slot is cleared
+        atlas.paste(Image.new('RGBA', (cw, ch), (0, 0, 0, 0)), (x, y)); continue
+    if base and base.crop((x, y, x + cw, y + ch)).getbbox() is not None: continue   # already drawn: keep it
+    filled.append(p['id'])
     if p.get('photo'):
         im = Image.open(m['assets'] + '/' + p['photo']).convert('RGBA')
         s = max(cw / im.width, ch / im.height)           # cover
@@ -40,4 +47,5 @@ for slot, p in enumerate(m['products']):
     for i, l in enumerate(lines):
         w = d.textlength(l, font=f); d.text((x + (cw - w) / 2, top + i * lh), l, font=f, fill=(40, 38, 28, 255))
 atlas.save(sys.argv[2], optimize=True)
+if base: print('filled empty slots:', ', '.join(filled) or 'none')
 print(f'atlas {atlas.width}x{atlas.height}: {len(m["products"])} products in {cols * rows} slots ({cols * rows - len(m["products"])} free)')

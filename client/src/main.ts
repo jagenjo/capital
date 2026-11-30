@@ -7,6 +7,7 @@ import { settingsScreen } from './settings.js';
 import { api } from './api.js';
 import { S } from './state.js';
 import { mapScreen } from './map.js';
+import { logoEl } from './logo.js';
 import { personImg } from './prodimg.js';
 import { makeWorldImage, findResources, restoreMapState, saveMapState } from './worldmap.js';
 import { chainScreen } from './chain.js';
@@ -52,7 +53,7 @@ async function lobby() {
   };
 
   app.replaceChildren(h('div', { class: 'login' },
-    h('div', { class: 'title' }, h('img', { src: asset('title/corp-1.jpg') }), h('div', null, h('h1', null, 'CAPITAL'), h('div', { class: 'muted' }, 'A turn-based multiplayer business game. One turn = one month.'), h('a', { href: '/admin.html' }, 'Admin panel → create a game'), h('div', { style: 'margin-top:6px' }, h('a', { href: '/tutorial/', target: '_blank', rel: 'noopener' }, h('button', { class: 'primary' }, '📖 Tutorial website')), ' ', langButton(lobby)))),
+    h('div', { class: 'title' }, h('img', { src: asset('title/corp-1.jpg') }), h('div', null, h('h1', null, 'CAPITAL'), h('div', { class: 'muted' }, 'A turn-based multiplayer business game. One turn = one month.'), h('a', { href: 'admin.html' }, 'Admin panel → create a game'), h('div', { style: 'margin-top:6px' }, h('a', { href: 'tutorial/', target: '_blank', rel: 'noopener' }, h('button', { class: 'primary' }, '📖 Tutorial website')), ' ', langButton(lobby)))),
     h('div', { class: 'grid2' },
       h('div', { class: 'panel col' }, h('h2', null, 'Player'), name, pw, gpw, comp, h('h3', null, 'CEO portrait'), portraits, h('h3', null, 'Company colour'), colors,
         h('div', { class: 'note' }, 'Your name + password identify you in a game. Use them again to continue later from any browser.')),
@@ -70,10 +71,23 @@ async function enter(gameId: string) {
   clearInterval(timer); timer = window.setInterval(() => refresh(false).catch(() => {}), 5000);
 }
 let restored: ReturnType<typeof restoreMapState> = { sel: null, building: null, city: null };
+/** Hidden deposits this company has found are written over the map tiles (only for you: the server never sends them to anybody else). */
+function syncDeposits(v: import('../../shared/types.js').View) {
+  const w = S.world!; const sig = (v.deposits ?? []).map(d => d.id).join(','); if (w.dep === sig) return;
+  w.baseTiles ??= w.tiles; const arr = w.baseTiles.split(''); for (const d of v.deposits ?? []) for (const i of d.tiles) if (!'ulswrpih'.includes(arr[i])) arr[i] = d.kind;
+  w.tiles = arr.join(''); w.img = makeWorldImage(w.w, w.h, w.tiles, w.rails); w.res = findResources(w.tiles); w.dep = sig;
+}
+/** After a bankruptcy or takeover: start a fresh company in the same game. */
+function newCompanyForm(): HTMLElement {
+  const name = h('input', { type: 'text', placeholder: 'New company name', maxlength: 30, style: 'width:200px' }) as HTMLInputElement;
+  const go = async () => { try { const r = await api.restart(S.gameId, S.token, name.value); S.view = r.view; S.tab = 'map'; S.sel = null; S.buildingId = null; toast('A new company starts from scratch', 'ok'); await refresh(false); S.render(); } catch (e: any) { toast(e.message, 'err'); } };
+  return h('span', { class: 'row', style: 'display:inline-flex;gap:6px;align-items:center' }, name, h('button', { class: 'primary', onclick: go }, 'Start a new company'));
+}
 async function refresh(first: boolean) {
   const v = await api.view(S.gameId, S.token);
   S.offset = v.serverNow - Date.now();
   if (!S.world || S.world.id !== v.worldId || S.world.rev !== v.worldRev) { const w = await api.world(S.gameId, S.token); S.world = { ...w, img: makeWorldImage(w.w, w.h, w.tiles, w.rails), res: findResources(w.tiles) }; }
+  syncDeposits(v);
   const changed = lastTurn >= 0 && v.turn !== lastTurn;
   if (first) {
     S.city = v.cities.reduce((best, c) => c.pop > v.cities[best].pop ? c.id : best, 0);
@@ -81,7 +95,7 @@ async function refresh(first: boolean) {
     if (S.buildingId && !v.buildings.some(b => b.id === S.buildingId)) S.buildingId = null; // the building is gone: keep just the tile
   }
   // avoid wiping the UI while the player is typing
-  const typing = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName) && !first && !changed;
+  const typing = (S.hold || document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) && !first && !changed;
   const oldUnread = S.view ? unreadCount() : 0; S.view = v; lastTurn = v.turn;
   if (!first && unreadCount() > oldUnread) toast('New message received', 'ok');
   if (changed) { toast(`A new month begins: ${v.date}`, 'ok'); showTurnSummary(v); }
@@ -89,7 +103,7 @@ async function refresh(first: boolean) {
   saveMapState();
 }
 
-const TABS: [string, string][] = [['map', 'Map'], ['desk', 'Desk'], ['buildings', 'My buildings'], ['chain', 'Supply chain'], ['market', 'Market'], ['personnel', 'Personnel'], ['finance', 'Finance'], ['analytics', 'Analytics'], ['stocks', 'Stock market'], ['realestate', 'Real estate'], ['marketing', 'Advertising'], ['rankings', 'Competitors'], ['news', 'News'], ['encyclopedia', 'Encyclopedia'], ['settings', 'Settings']];
+const TABS: [string, string][] = [['map', 'Map'], ['desk', 'Desk'], ['buildings', 'My buildings'], ['chain', 'Supply chain'], ['analytics', 'Analytics'], ['market', 'Market'], ['personnel', 'Personnel'], ['finance', 'Finance'], ['stocks', 'Stock market'], ['realestate', 'Real estate'], ['marketing', 'Advertising'], ['rankings', 'Competitors'], ['news', 'News'], ['encyclopedia', 'Encyclopedia'], ['settings', 'Settings']];
 let navScroll = 0, navTab = '', navFit: () => void = () => {}; // scroll position of the tab strip, kept across refreshes
 addEventListener('resize', () => navFit());
 const KEEP_SCROLL = '[data-keep], .area, .cfg.scroll, .tabbody, .portraits';
@@ -100,6 +114,7 @@ function render() {
     me.ready ? [icon('ready'), 'Ready — click to unready'] : ['End turn', icon('next')]);
   const top = h('div', { class: 'topbar' },
     personImg(me.portrait, 36, `border:2px solid ${me.color}`, 'portrait'),
+    me.logo ? logoEl(me, 34) : null,
     h('div', { class: 'stat' }, h('b', null, me.name), h('small', null, v.gameName)),
     h('div', { class: 'stat' }, h('b', null, icon('clock'), v.date), h('small', null, `turn ${v.turn}/${v.settings.maxMonths}`)),
     h('div', { class: 'stat' }, h('b', { style: me.cash < 0 ? 'color:#ff8d85' : '' }, money(me.cash)), h('small', null, icon('cash'), 'cash')),
@@ -110,7 +125,7 @@ function render() {
     h('span', { class: 'grow' }), h('button', { title: me.staff?.some(x => x.kind === 'advisor') ? 'Your advisor plays the coming month on a copy of the game to see what would happen' : 'Forecasts are prepared by an advisor: hire one in the Personnel tab', disabled: v.finished || !me.staff?.some(x => x.kind === 'advisor'), onclick: () => { S.tab = 'desk'; runForecast(); } }, icon('analytics'), 'Forecast'), readyBtn, h('button', { onclick: lobby }, icon('leave'), 'Leave'));
   const tabs = h('div', { class: 'nav' }, TABS.map(([k, label]) => h('button', { class: S.tab === k ? 'active' : '', onclick: () => { S.tab = k; render(); } }, icon(k), label, k === 'rankings' && unreadCount() > 0 ? h('span', { class: 'badge', title: 'Unread messages from competitors' }, '✉ ' + unreadCount()) : k === 'desk' && deskCount() > 0 ? h('span', { class: 'badge' }, String(deskCount())) : null)));
   const banner = v.finished ? h('div', { class: 'banner end' }, `🏁 Game over — ${v.endReason ?? ''} Winner: `, h('b', null, v.companies.find(c => c.id === v.winner)?.name ?? '—'))
-    : me.mergedInto ? h('div', { class: 'banner' }, `${v.companies.find(c => c.id === me.mergedInto)?.name ?? 'A rival'} bought more than half of your shares and took over your company.`) : me.bankrupt ? h('div', { class: 'banner' }, 'Your company went bankrupt.') : null;
+    : me.mergedInto ? h('div', { class: 'banner' }, `${v.companies.find(c => c.id === me.mergedInto)?.name ?? 'A rival'} bought more than half of your shares and took over your company. `, newCompanyForm()) : me.bankrupt ? h('div', { class: 'banner' }, 'Your company went bankrupt. ', newCompanyForm()) : null;
   const body = ({ desk: deskScreen, map: mapScreen, buildings: buildingsScreen, chain: chainScreen, market: marketHub, finance: financeScreen, analytics: analyticsScreen, stocks: stocksScreen, personnel: personnelScreen, realestate: realEstateScreen, marketing: marketingScreen, rankings: rankingsScreen, news: newsScreen, encyclopedia: encyclopediaScreen, settings: settingsScreen } as Record<string, () => HTMLElement>)[S.tab]();
   const sy = window.scrollY, oldC = app.querySelector<HTMLElement>('.content'), st = oldC && oldC.dataset.tab === S.tab ? oldC.scrollTop : 0; // the scrolling box is .content: keep its position across re-renders (5s polling)
   const content = h('div', { class: S.tab === 'map' ? 'content wide' : 'content', 'data-tab': S.tab }, body);
@@ -149,4 +164,18 @@ setInterval(updateTop, 1000);
 let rz: number | undefined;
 window.addEventListener('resize', () => { clearTimeout(rz); rz = window.setTimeout(() => { if (S.view && S.tab === 'map') render(); }, 200); });
 
+/** On a phone, offer the mobile version (once: the choice is remembered; ?full=1 means the player came from the mobile version on purpose). */
+function askMobile() {
+  if (new URLSearchParams(location.search).has('full')) { localStorage.setItem('capital.preferFull', '1'); return; }
+  const phone = /Android|iPhone|iPod|Mobile|Opera Mini|IEMobile/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700);
+  if (!phone || localStorage.getItem('capital.preferFull') === '1') return;
+  const close = () => ov.remove();
+  const ov = h('div', { style: 'position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px' },
+    h('div', { class: 'panel col', style: 'max-width:360px;font-size:16px;gap:10px' }, h('h2', null, 'Playing on a phone?'),
+      h('div', null, 'There is a mobile version made for phones in portrait: Desk, My buildings, Market, Personnel and Competitors, with big buttons and one column. Your games and login are the same.'),
+      h('button', { class: 'primary', style: 'min-height:42px;font-size:16px', onclick: () => { location.href = 'mobile.html'; } }, 'Open the mobile version'),
+      h('button', { style: 'min-height:40px', onclick: () => { localStorage.setItem('capital.preferFull', '1'); close(); } }, 'Stay in the full version')));
+  document.body.appendChild(ov);
+}
+askMobile();
 lobby();

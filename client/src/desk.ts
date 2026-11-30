@@ -1,4 +1,6 @@
 // The Desk: this month's decisions, the end-turn forecast, sealed orders and supply contracts.
+import { dealsPanel } from './deals.js';
+import { goodsPick } from './goodspicker.js';
 import { PRODUCTS, PRODUCT_LIST, type ProductId } from '../../shared/data.js';
 import type { Contract, Building, Card } from '../../shared/types.js';
 import { h, money, money2, num, cls, toast } from './util.js';
@@ -11,7 +13,7 @@ import { contractDoc, contractFolder, docOverlay, dateOfTurn, type FolderItem } 
 type Forecast = Awaited<ReturnType<typeof api.forecast>>;
 let fc: { turn: number; data: Forecast } | null = null; let fcBusy = false;
 /** Unanswered decisions + contract offers waiting for me (badge on the Desk tab). */
-export const deskCount = () => { const v = S.view; if (!v) return 0; return (v.me.agenda ?? []).filter(k => !k.choice).length + v.contracts.filter(k => k.status === 'offer' && k.to === v.me.id).length; };
+export const deskCount = () => { const v = S.view; if (!v) return 0; return (v.me.agenda ?? []).filter(k => !k.choice).length + (v.deals ?? []).filter(d => d.status === 'offer' && d.buyer === v.me.id).length + v.contracts.filter(k => k.status === 'offer' && k.to === v.me.id).length; };
 
 export async function runForecast() {
   if (fcBusy) return; fcBusy = true; S.render();
@@ -31,7 +33,8 @@ export function orderToast(r: string | null): boolean { if (r && r.startsWith('o
 export function deskScreen(): HTMLElement {
   return h('div', { class: 'col', style: 'gap:12px' },
     h('div', { class: 'grid2' }, decisionsPanel(), forecastPanel()),
-    h('div', { class: 'grid2' }, ordersPanel(), contractsPanel()));
+    h('div', { class: 'grid2' }, ordersPanel(), contractsPanel()),
+    dealsPanel());
 }
 
 // ---------------------------------------------------------------- decisions
@@ -188,7 +191,7 @@ function draftOverlay(): HTMLElement {
     oninput: (e: Event) => { form[k] = +(e.target as HTMLInputElement).value || 0; }, onchange: () => S.render() });
   const sel = (opts: [string, string][], cur: string, on: (x: string) => void) => h('select', { class: 'cfield', onchange: (e: Event) => { on((e.target as HTMLSelectElement).value); S.render(); } }, opts.map(([id, label]) => h('option', { value: id, selected: id === cur }, label)));
   const roleSel = (mine: boolean) => sel([['sell', 'the Seller'], ['buy', 'the Buyer']], mine === sell ? 'sell' : 'buy', x => { form.role = (mine ? x : x === 'sell' ? 'buy' : 'sell') as 'sell' | 'buy'; });
-  const prodSel = sel(PRODUCT_LIST.map(p => [p.id, p.name.toLowerCase()]), form.product, x => { form.product = x as ProductId; form.price = Math.round(mp(form.product) * 100) / 100; });
+  const prodSel = goodsPick(PRODUCT_LIST.map(p => p.id), form.product); prodSel.addEventListener('change', () => { form.product = prodSel.value as ProductId; form.price = Math.round(mp(form.product) * 100) / 100; S.render(); });
   const bSel = list.length ? sel(list.map(b => [b.id, b.name]), form.building, x => { form.building = x; }) : h('span', { class: 'bad' }, sell ? 'none of your facilities makes it' : 'none of your facilities can receive it');
   const toC = companyOf(form.to);
   const send = async () => { const r = await act({ type: 'proposeContract', to: form.to, role: form.role, product: form.product, qty: form.qty, price: form.price, months: form.months, penalty: form.penalty, building: form.building }); if (r) { if (form.draftId) deleteDraft(form.draftId); drafting = false; toast('Offer sent', 'ok'); S.render(); } };

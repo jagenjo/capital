@@ -25,11 +25,35 @@ function noticeForm(): HTMLElement {
 }
 const sec = (title: string, ...kids: any[]) => h('section', { class: 'np-sec' }, h('h3', null, title), ...kids);
 
+/** Lay out the page: sections with news come first, the most important ones on top; sections with nothing to report are folded into a short "quiet" strip at the end.
+ *  In a section with several items the most important one is highlighted (bad news first, then good news) and the rest follow below it. */
+const UTILITY = ['Place a notice', 'Back issues'], DULL: Record<string, number> = { Cities: 1, 'Consumer corner': 1, 'World trade': 2 };
+function arrange(secs: HTMLElement[]): HTMLElement[] {
+  const live: { el: HTMLElement; score: number }[] = []; const quiet: { title: string; why: string }[] = [];
+  for (const el of secs) {
+    const title = el.querySelector('h3')?.textContent ?? ''; const body = [...el.children].filter(c => c.tagName !== 'H3') as HTMLElement[];
+    if (body.length && body.every(c => c.classList.contains('muted'))) { quiet.push({ title, why: body.map(c => c.textContent).join(' ') }); continue; }
+    const kids = body.filter(c => c.tagName === 'P' || c.classList.contains('np-row'));
+    if (kids.length >= 3) { // several items: the weightiest first, highlighted
+      const w = (c: HTMLElement) => (c.classList.contains('bad') ? 2 : c.classList.contains('good') ? 1 : 0) + (/wins the election|is re-elected/.test(c.textContent ?? '') ? 3 : 0); // an election result outweighs a poll
+      const sorted = kids.every(c => c.tagName === 'P') ? [...kids].sort((x, y) => w(y) - w(x)) : kids; // (rows keep the order they were given in: best deal first)
+      if (kids.every(c => c.tagName === 'P')) for (const k of sorted) el.appendChild(k);
+      sorted[0].classList.add('np-hl'); el.classList.add('np-multi');
+    }
+    const heat = el.querySelectorAll('.bad, .good').length;
+    live.push({ el, score: UTILITY.includes(title) ? -1 : DULL[title] ?? kids.length + body.length + 2 * heat });
+  }
+  live.sort((x, y) => y.score - x.score);
+  const out = live.map(x => x.el);
+  if (quiet.length) out.push(h('section', { class: 'np-sec np-quiet' }, h('h3', null, 'Quiet this month'), h('div', { class: 'np-quietlist' }, quiet.map(q => h('div', null, h('b', null, q.title), ' — ', h('span', { class: 'muted' }, q.why))))));
+  return out;
+}
+
 export function newsScreen(): HTMLElement {
   const v = S.view!; const last = v.turn - 1;
   const recent = v.news.filter(n => n.turn >= last);
   const events = recent.filter(n => !n.tag && n.turn > 0), older = v.news.filter(n => !n.tag && (n.turn < last || n.turn === 0));
-  const growth = recent.filter(n => n.tag === 'growth');
+  const growth = recent.filter(n => n.tag === 'growth'); const elections = recent.filter(n => n.tag === 'election');
   const openings = recent.filter(n => n.tag === 'opening'), products = recent.filter(n => n.tag === 'product');
   // ---- markets: biggest movers
   const moves = PRODUCT_LIST.map(p => { const m = v.market[p.id]; return { p, ch: m.prev ? m.idx / m.prev - 1 : 0, idx: m.idx }; }).sort((a, b) => Math.abs(b.ch) - Math.abs(a.ch));
@@ -67,9 +91,10 @@ export function newsScreen(): HTMLElement {
         printed.length ? h('div', { class: 'np-notices' }, h('h4', null, 'Announcements'), printed.map(a => notice(a))) : null),
       sec('Markets', h('div', { class: 'np-cols2' }, h('div', null, h('h4', null, 'Rising'), up.length ? up.map(move) : h('div', { class: 'muted' }, 'none')), h('div', null, h('h4', null, 'Falling'), down.length ? down.map(move) : h('div', { class: 'muted' }, 'none')))),
       sec('Business league', rk.slice(0, 6).map((r, i) => h('div', { class: 'np-bar2' }, h('span', null, (i + 1) + '. ', h('span', { class: 'tag', style: 'background:' + companyOf(r.id)?.color }), ' ' + r.name + (r.id === v.me.id ? ' (you)' : '')), h('span', { class: 'np-fill', style: 'width:' + Math.max(3, r.netWorth / maxNw * 100) + '%' }), h('b', null, money(r.netWorth)))))),
-    h('div', { class: 'np-grid' },
+    h('div', { class: 'np-grid' }, ...arrange([
       sec('New openings', openings.length ? openings.slice(0, 8).map(n => h('p', null, n.text)) : h('p', { class: 'muted' }, 'No new buildings opened.')),
       sec('Coming soon', v.malls.filter(m => m.opensIn > 0).length ? v.malls.filter(m => m.opensIn > 0).map(m => h('p', { class: 'clickable', onclick: () => { S.tab = 'realestate'; S.render(); } }, h('b', null, m.name + ' '), `by ${companyOf(m.owner)?.name ?? '?'}: opens in ${m.opensIn} months · ${m.tenants.length}/${8} units reserved · rent ${money(m.rent)}`)) : h('p', { class: 'muted' }, 'No malls under construction.'), recent.filter(n => n.tag === 'announce').slice(0, 2).map(n => h('p', { class: 'np-old' }, n.text))),
+      sec('Elections and politics', elections.length ? elections.slice(0, 8).map(g => h('p', { class: g.kind === 'good' ? 'good' : '' }, g.text)) : h('p', { class: 'muted' }, 'No election news this month.')),
       sec('City growth', growth.length ? growth.slice(0, 8).map(g => h('p', { class: 'good' }, g.text)) : h('p', { class: 'muted' }, 'No city changed shape last month.')),
       sec('City hall', v.subsidies.length ? v.subsidies.slice(0, 5).map(x => h('p', { class: 'clickable', title: 'Show this offer in Real estate', onclick: () => showOffer(x.id) }, h('b', null, v.cities[x.city].name + ': '), subsidyText(x))) : h('p', { class: 'muted' }, 'No incentives on offer.'), recent.filter(n => n.tag === 'subsidy' && (n.text.includes(' pays ') || n.text.includes(' cuts '))).slice(0, 2).map(n => h('p', { class: 'np-old' }, n.text))),
       sec('Property for sale', v.vacant.length ? v.vacant.slice(0, 6).map(x => h('div', { class: 'np-row clickable', onclick: () => { S.tab = 'realestate'; S.render(); } }, h('span', null, vacantName(x) + ' · ' + v.cities[x.city].name), h('b', { class: 'good' }, money(askPrice(x)) + ' (−' + Math.round((1 - askPrice(x) / newPrice(x)) * 100) + '%)'))) : h('p', { class: 'muted' }, 'No facilities on the market.'), recent.filter(n => n.tag === 'vacant').slice(0, 3).map(n => h('p', { class: 'np-old' }, n.text))),
@@ -82,5 +107,5 @@ export function newsScreen(): HTMLElement {
         h('div', { class: 'np-row' }, h('span', null, 'Most jobless'), h('b', null, (() => { const c = [...v.cities].sort((a, b) => (v.cityLabor[b.id].pool - v.cityLabor[b.id].used) - (v.cityLabor[a.id].pool - v.cityLabor[a.id].used))[0]; return c.name + ' · ' + num(v.cityLabor[c.id].pool - v.cityLabor[c.id].used); })()))),
       sec('Consumer corner', cons.map(c => h('div', { class: 'np-row' }, h('span', null, PRODUCTS[c.p.id].name), h('b', null, money2(c.r) + ' · demand ' + c.d.toFixed(2))))),
       noticeForm(),
-      sec('Back issues', archive.slice(0, 6).map(a => notice(a, true)), older.length ? older.slice(0, 8).map(n => h('p', { class: 'np-old' }, h('i', null, 'T' + n.turn + ' '), n.text)) : archive.length ? null : h('p', { class: 'muted' }, 'The archive is empty.'))));
+      sec('Back issues', archive.slice(0, 6).map(a => notice(a, true)), older.length ? older.slice(0, 8).map(n => h('p', { class: 'np-old' }, h('i', null, 'T' + n.turn + ' '), n.text)) : archive.length ? null : h('p', { class: 'muted' }, 'The archive is empty.'))])));
 }

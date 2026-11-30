@@ -1,4 +1,4 @@
-import type { BuildingType, ProductId, ModuleType } from './data.js';
+import type { BuildingType, ProductId, ModuleType, Aspect } from './data.js';
 
 export interface Settings {
   name: string;
@@ -18,7 +18,11 @@ export interface Settings {
 }
 
 /** One cell of a factory layout. line: manufactures `product`; import: buys `product` from `source`. */
-export interface LayoutCell { m: ModuleType | null; product?: ProductId; source?: string; workers?: number; stock?: Stock; listPrice?: number | null; auto?: boolean; world?: boolean;
+/** Where an export cell's goods go: shares (percent, summing to 100) for the market (world-market sales), other companies (its list price) and your own facilities. */
+export interface ExportAlloc { market: number; others: number; own: number }
+export interface LayoutCell { split?: Record<string, number>; // a line: percent of its output for each cell it feeds (key: cell index); unset = shared freely
+  alloc?: ExportAlloc; drawn?: ExportAlloc; // an export cell: how its goods are shared out (unset = no limits), and what each channel took this month
+  m: ModuleType | null; product?: ProductId; source?: string; workers?: number; stock?: Stock; listPrice?: number | null; auto?: boolean; world?: boolean;
   rate?: number; effort?: number; // production line: output limit % (0-100) and quality effort % (50-150: more quality costs more ingredients and slows the line)
   made?: number; madeQ?: number; moved?: number; // last month: units a line made (and their quality); units an import cell bought, a warehouse stored, an export cell collected
 } // warehouse: product + stock = the ONE good it holds
@@ -26,7 +30,12 @@ export interface Stock { qty: number; q: number }
 
 /** One of the 4 goods a harbour has in stock. Price = import price x mult. Replaced when sold out or after 12 months. */
 export interface HarbourGood { product: ProductId; qty: number; mult: number; since: number }
+/** A candidate for mayor (or the sitting mayor). tax: -1 wants to cut taxes ... +1 raise them; invest, expand, infra: how much he cares (0-1). */
+export interface Politician { id: string; name: string; portrait: number; age: number; party: string; tax: number; invest: number; expand: number; infra: number; sector: BuildingType | null; appeal: number; funds: number; donors: Record<string, number> }
 export interface City {
+  mayor?: Politician; mayorSince?: number; electMonth?: number; // elected every 12 months, in the same month of the year
+  election?: { turn: number; candidates: Politician[]; polls: Record<string, number> }; // the running campaign (the last 3 months before the vote)
+  taxMod?: number; infra?: number; // local tax level (-0.4 cut ... +0.4 raised, applies to build tax and profit tax) and infrastructure 0-100 (cheaper shipping)
   id: number; name: string; x: number; y: number;
   pop: number; wealth: number; wageIdx: number; priceIdx: number;
   port?: boolean;
@@ -46,10 +55,31 @@ export interface StoreSlot {
 
 export interface BuildingReport {
   produced: number; quality?: number; sold: number; revenue: number; purchases: number; wages: number; maint: number; note: string;
+  received?: Partial<Record<ProductId, number>>; // units that came in this month (inputs, supplies, shelf stock), per product
+  transport?: number; // the part of `purchases` that was transport
+  internalIn?: number; internalOut?: number; sentOwn?: number; // goods received from / sent to your own other buildings, valued at the market price (for reporting only: no cash moves), and the units sent
   soldLocal?: number; soldCo?: number; soldWorld?: number; // units sold: to the local market (shoppers), to other companies, to the world market (parts of `sold`)
 }
 
+/** A hidden resource deposit: invisible and unbuildable until a company's prospecting finds it; then only the companies in `seen` can see it and build on it. */
+export interface Deposit { id: number; kind: string; tiles: number[]; seen: string[] }
+/** A sale of knowledge or a facility between two companies: kind 'tech' (a product's tech level), 'unlock' (a hi-tech product's research), 'deposit' (a hidden deposit you found), 'facility' (a building). */
+export interface Deal { id: string; seller: string; buyer: string; kind: 'tech' | 'unlock' | 'deposit' | 'facility'; ref: string; label: string; price: number; turn: number; status: 'offer' | 'done' | 'declined' | 'cancelled'; ended?: number }
+/** A suggestion from one of your people (a manager about his facility, an advisor about his field). */
+export interface Idea { who: string; personId: string; portrait: number; role: 'manager' | 'advisor'; kind: 'staff' | 'expand' | 'maint' | 'order' | 'price' | 'supplier' | 'rd' | 'marketing'; text: string; tone: 'good' | 'bad' | 'info'; building?: string; w: number }
+/** How a supply link's goods travel (see shared/logistics.ts). */
+export type Carrier = 'haulier' | 'truck' | 'rail' | 'sea';
 export interface Building {
+  out?: Record<string, number>; // units it delivered this month per customer: a buyer building's id, or 'build' (Buildings used for construction works)
+  carriers?: Partial<Record<ProductId, Carrier>>; // the carrier chosen for each input / shelf product (default: hired haulier)
+  haul?: Partial<Record<ProductId, { mode: Carrier; qty: number; cost: number; lost: number; note?: string; paid?: number; value?: number }>>; // this month's deliveries per product: units, transport bill, units lost; paid = cash for the goods, value = market value of goods from your own buildings
+  fleet?: { trucks: number; reefers: number; used: number; usedR: number; served?: number; q?: number; qR?: number }; // q / qR: average quality of the trucks / refrigerated trucks (capacity grows with it) // a truck depot: its trucks and refrigerated trucks; capacity used this month (units × route points)
+  focus?: Aspect; // what an R&D lab improves about its product (default quality)
+  prospect?: string | null; prospectPts?: number; prospectNeed?: number; // an R&D lab searching for hidden deposits of this terrain kind (e c x o k)
+  by?: { product: ProductId; stock: Stock; listPrice: number | null }; // a by-product (a livestock farm's manure): its own stock, sold to anyone at listPrice
+  exp?: Partial<Record<ProductId, number>>; // months this facility has been making each good (experience gives an output bonus)
+  localQ?: number; localBrand?: number; // a local business: the quality (0-100) and brand (0-100) of its products; they stay with the building when it is bought
+  off?: boolean; // an oil rig: an oil well built in the sea (dearer to build and to run)
   strikeUntil?: number; // workers on strike: the building does nothing until this turn (inclusive)
   id: string; owner: string; type: BuildingType; city: number; idx: number; name: string;
   product: ProductId | null;
@@ -73,7 +103,7 @@ export interface Building {
   shipped?: number; world?: boolean; // units shipped to other cities this month
   hist?: number[]; // operating result of the last 12 months
   decor?: number; // a store's decoration level 0-100: it raises the brand of the products on its shelves every month and fades slowly
-  prodHist?: { p: number; s: number; q?: number }[]; // units produced, units sold and the quality of what was made, the last 24 months
+  prodHist?: { p: number; s: number; q?: number; in?: Partial<Record<ProductId, number>> }[]; // in: units received per product // units produced, units sold and the quality of what was made, the last 24 months
   report: BuildingReport;
 }
 
@@ -95,10 +125,10 @@ export interface Loan {
 export interface Policy { dividend: number; invest: number; target: 'facilities' | 'rd' | 'debt' } // dividend / invest = % of the year's profit
 /** A person on the job market. Managers run one facility each; advisors give insights. */
 export interface Person {
-  id: string; name: string; portrait: number; age: number; kind: 'manager' | 'advisor';
+  id: string; name: string; portrait: number; age: number; kind: 'manager' | 'advisor' | 'scientist';
   spec: string;       // manager: building type they know best; advisor: 'market' | 'finance' | 'production' | 'intel'
   eff: number; prod: number; exp: number; // manager stats 1-10: efficiency, productivity, expense control
-  skill: number;      // advisor skill 1-10 (more and better insights)
+  skill: number;      // advisor skill 1-10 (more and better insights); scientist: research skill 1-10 (spec = the aspect they know best, or 'prospecting')
   salary: number;     // per month
   assigned?: string | null; hiredTurn?: number;
   term?: number; contractEnd?: number; // contract length in months; the turn it expires (staff only)
@@ -123,10 +153,12 @@ export interface HistoryPoint { turn: number; cash: number; netWorth: number; re
 export interface Company {
   id: string; name: string; color: string; portrait: number;
   isAI: boolean; playerId?: string; aiFocus?: ProductId;
+  local?: boolean; // the pseudo-company that owns the independent local businesses (farms and workshops nobody has bought yet): never shown as a company
   cash: number; debt: number;
   tech: Record<ProductId, number>;
   brand: Record<ProductId, number>;
   ledger: Ledger;
+  prevLedger?: Ledger; // last month's books (to show what changed)
   history: HistoryPoint[];
   ready: boolean; bankrupt: boolean; negMonths: number; lossCarry: number;
   news: { turn: number; text: string }[];
@@ -135,22 +167,58 @@ export interface Company {
   shares?: number; float?: number; price?: number; priceHist?: number[]; portfolio?: Record<string, number>; policy?: Policy; lastDps?: number; lastYear?: { profit: number; dividends: number; invested: number; target: string };
   staff?: Person[];
   taxBreak?: { city: number; cut: number; until: number }; // company tax reduced while it has a building in that city
+  skill?: Partial<Record<Aspect, Partial<Record<ProductId, number>>>>; // R&D levels (0-100) per aspect and product, besides quality (= tech)
   research?: Partial<Record<ProductId, number>>; // R&D points spent unlocking hi-tech products
   agenda?: Card[]; // this month's decision cards (answered before the turn ends, or the default option applies)
+  friend?: Record<string, number>; // AI only: friendliness towards each other company, -100 (hostile) to 100 (allied)
+  logo?: Logo; // designed at the company HQ
+  renamedTurn?: number; // last time the company changed its name (at the HQ)
+  lobbied?: Record<number, number>; // city id -> turn of the last lobbying at that town hall
   mergedInto?: string; // set when a company holding more than half of its shares took it over
 }
+
+/** A company logo: a stack of up to 10 layers (first = bottom), each a shape, a text or an icon drawn on a 100x100 box,
+ *  with its own transform, fill (flat or gradient), stroke, drop shadow and optional clipping to a shape layer below it.
+ *  Logos saved before the layers existed keep their old fields (shape, bg, fg, text...): they are converted when drawn. */
+export type LogoShape = 'circle' | 'square' | 'rounded' | 'shield' | 'diamond' | 'hexagon' | 'triangle' | 'pentagon' | 'octagon' | 'ring' | 'band' | 'half' | 'chevron' | 'banner';
+export type LogoIcon = 'star' | 'bolt' | 'leaf' | 'gear' | 'crown' | 'wave' | 'drop' | 'arrow' | 'fire' | 'heart' | 'anchor' | 'mountain' | 'tree' | 'sun' | 'key' | 'check' | 'cross' | 'globe' | 'factory' | 'coin';
+export type LogoSymbol = '' | LogoIcon;
+export type LogoFont = 'sans' | 'serif' | 'mono' | 'script' | 'slab' | 'condensed';
+export type LogoBlend = 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'color-dodge' | 'color-burn' | 'hard-light' | 'soft-light' | 'difference' | 'exclusion' | 'hue' | 'saturation' | 'color' | 'luminosity';
+export interface LogoFill { type: 'none' | 'flat' | 'linear' | 'radial'; c1: string; c2: string; angle: number }
+export interface LogoLayer {
+  id: string; kind: 'shape' | 'text' | 'icon'; name?: string; hidden?: boolean;
+  shape?: LogoShape; icon?: LogoIcon; text?: string; font?: LogoFont;
+  x: number; y: number; rot: number; sx: number; sy: number; skew: number; opacity: number; // position -60..60 from the centre, rotation degrees, scale 0.05-3, skew degrees, opacity 0-1
+  fill: LogoFill; stroke: { w: number; c: string }; shadow: { on: boolean; dx: number; dy: number; blur: number; c: string; a: number };
+  blend?: LogoBlend; // how the layer mixes with what is under it (CSS mix-blend-mode)
+  clip: string; // id of a shape layer below this one that cuts it to its outline ('' = none)
+}
+export interface Logo {
+  layers?: LogoLayer[];
+  // the first logo designer (before layers)
+  shape?: LogoShape; bg?: string; fg?: string; text?: string; symbol?: LogoSymbol; ring?: boolean; font?: LogoFont; grad?: string; bg2?: string;
+  stripe?: boolean; stripeW?: number; stripeAngle?: number; stripeOff?: number; stripeCol?: string; textStroke?: number; textStrokeCol?: string; skew?: number;
+}
+export type LobbyGoal = 'taxes' | 'invest' | 'expand' | 'infra';
 
 /** A private message between two companies. */
 export interface Message { id: number; from: string; to: string; turn: number; text: string; seen?: boolean }
 export interface Lot { owner: string; paid: number }
-export interface NewsItem { turn: number; text: string; kind: 'info' | 'good' | 'bad'; tag?: 'opening' | 'product' | 'market' | 'vacant' | 'subsidy' | 'announce' | 'growth' }
+export interface NewsItem { turn: number; text: string; kind: 'info' | 'good' | 'bad'; tag?: 'opening' | 'product' | 'market' | 'vacant' | 'subsidy' | 'announce' | 'growth' | 'election' }
 export interface Effect { kind: string; until: number; city?: number; product?: ProductId; value: number }
 
 /** A paid notice in the newspaper: bought in turn `turn`, printed in the issue of the next turn. */
 export interface Article { id: number; company: string; turn: number; text: string }
 export interface AdContract { id: string; owner: string; media: string; product: ProductId; fee: number; start: number; end: number }
 
+/** A second-hand truck for sale: its quality (0-100, lower than new), price and the month it was listed. */
+export interface UsedTruck { id: number; q: number; price: number; since: number }
+/** A shop on the map with trucks on a shelf (anyone can buy them for a depot). */
+export interface TruckShop { building: string; slot: number; name: string; city: number; owner: string; price: number; qty: number; q: number }
 export interface GameState {
+  deposits?: Deposit[];
+  deals?: Deal[]; // offers to sell knowledge or facilities, and the recent finished ones
   articles?: Article[]; // paid newspaper notices
   orders?: Order[]; // sealed orders for contested actions, resolved at the start of the next turn
   contracts?: Contract[]; // supply contracts (offers, active, and the recently finished or broken ones)
@@ -158,6 +226,7 @@ export interface GameState {
   messages?: Message[];
   subsidies?: Subsidy[]; // open city incentives
   vacant?: Vacancy[]; // facilities for sale
+  usedTrucks?: UsedTruck[]; // the second-hand truck market (offers renewed every month)
   candidates?: Person[]; // job market shared by all companies
   sold?: Record<string, 1>; // 'company:product' pairs already reported as 'starts selling'
   settings: Settings;
@@ -165,7 +234,7 @@ export interface GameState {
   rng: number;
   nextId: number;
   cities: City[];
-  world?: { v: number; rev?: number; w: number; h: number; tiles: string; qual?: string; rails?: { a: number; b: number; tiles: number[] }[] };
+  world?: { v: number; rev?: number; w: number; h: number; tiles: string; qual?: string; inst?: Record<number, { kind: 'bank' | 'media' | 'exchange'; id: string }>; rails?: { a: number; b: number; tiles: number[] }[] };
   dist?: number[][]; // travel distance between cities (roads/ferries)
   companies: Company[];
   buildings: Record<string, Building>;
@@ -190,19 +259,34 @@ export type Action =
   | { type: 'releaseLot'; idx: number }
   | { type: 'buyExpansion'; id: string; idx: number; bid?: number }
   | { type: 'setProduct'; id: string; product: ProductId }
+  | { type: 'proposeDeal'; to: string; kind: Deal['kind']; ref: string; price: number }
+  | { type: 'answerDeal'; id: string; accept: boolean }
+  | { type: 'cancelDeal'; id: string }
+  | { type: 'buyLocal'; id: string }
+  | { type: 'donate'; city: number; candidate: string; amount: number }
+  | { type: 'lobby'; city: number; goal: LobbyGoal; amount: number }
+  | { type: 'setLogo'; logo: Logo | null }
+  | { type: 'setCarrier'; id: string; product: ProductId; carrier: Carrier }
+  | { type: 'buyTrucks'; id: string; kind: 'truck' | 'reefer'; n: number; from?: string } // from: 'own' (your factories), 'shop:<building>#<slot>', 'used:<offer id>'; n < 0 sells
+  | { type: 'renameCompany'; name: string }
+  | { type: 'sellFacility'; id: string }
+  | { type: 'setFocus'; id: string; focus: Aspect }
+  | { type: 'setProspect'; id: string; kind: string | null }
   | { type: 'setStaff'; id: string; workers: number; wage: number }
   | { type: 'setTarget'; id: string; pct: number }
   | { type: 'setMaint'; id: string; pct: number }
-  | { type: 'setListPrice'; id: string; price: number | null }
+  | { type: 'setListPrice'; id: string; price: number | null; by?: boolean }
   | { type: 'setWorldSell'; id: string; cell?: number; on: boolean }
   | { type: 'setSource'; id: string; product: ProductId; source: string }
   | { type: 'setModule'; id: string; cell: number; module: ModuleType | null }
-  | { type: 'setCell'; id: string; cell: number; product?: ProductId | null; source?: string; price?: number | null; rate?: number; effort?: number; discard?: boolean }
+  | { type: 'setCell'; id: string; cell: number; product?: ProductId | null; source?: string; price?: number | null; rate?: number; effort?: number; discard?: boolean; split?: Record<string, number> | null; alloc?: ExportAlloc | null }
   | { type: 'setLink'; id: string; a: number; b: number; on?: boolean; dir?: 'ab' | 'ba' | 'plain' | 'none' }
   | { type: 'setCellStaff'; id: string; cell: number; workers: number }
   | { type: 'addLine'; id: string }
   | { type: 'upgradeAuto'; id: string }
   | { type: 'upgradeSize'; id: string }
+  | { type: 'upgradeShelves'; id: string }
+  | { type: 'upgradeShelves'; id: string }
   | { type: 'decorate'; id: string; amount: number }
   | { type: 'setSlot'; id: string; slot: number; product: ProductId | null; price: number; order: number; source: string }
   | { type: 'adContract'; media: string; product: ProductId; months: number }
@@ -259,13 +343,16 @@ export interface View {
   cities: City[];
   worldId: string;
   worldRev: number;
+  localId?: string; // id of the pseudo-company that owns the independent local businesses
+  truckMarket?: { shops: TruckShop[]; used: UsedTruck[] }; // where trucks for depots can be bought
+  deposits: { id: number; kind: string; tiles: number[] }[]; // the hidden deposits your prospecting has found (only you see them)
   customers: Record<string, Customer[]>; // per facility: who it supplies (shops, factories, farms that chose it as a source; supply contracts). Only links that involve you.
   tileScore: Record<string, number>; // needs met per urban tile last month (0-100), for the map layer // grows when the city tiles change: reload the world map
   dist: number[][];
   me: Company & { netWorth: number; maxDebt: number; overdraftLimit: number };
   buildings: Building[];             // own buildings (full)
-  others: { building?: number; id: string; owner: string; type: BuildingType; city: number; idx: number; name: string; product: ProductId | null; super?: boolean; products?: ProductId[]; sells?: { product: ProductId; price: number; q: number; qty?: number }[]; shelf?: { product: ProductId; price: number; q: number; qty: number }[] }[];
-  companies: { id: string; name: string; color: string; portrait: number; isAI: boolean; netWorth: number; price: number; prevPrice: number; priceHist: number[]; shares: number; float: number; held: number; lastDps: number; holders: { id: string; qty: number }[]; buildings: number; ready: boolean; bankrupt: boolean; online: boolean }[];
+  others: { building?: number; id: string; owner: string; type: BuildingType; city: number; idx: number; name: string; product: ProductId | null; super?: boolean; products?: ProductId[]; local?: { q: number; brand: number; ask: number; out: number; price: number | null; stock: number }; sells?: { product: ProductId; price: number; q: number; qty?: number }[]; shelf?: { product: ProductId; price: number; q: number; qty: number }[] }[];
+  companies: { id: string; name: string; color: string; portrait: number; logo?: Logo; isAI: boolean; netWorth: number; price: number; prevPrice: number; priceHist: number[]; shares: number; float: number; held: number; lastDps: number; holders: { id: string; qty: number }[]; buildings: number; ready: boolean; bankrupt: boolean; online: boolean; friend: number | null }[];
   lots: Record<string, Lot>;
   market: Record<string, { idx: number; demand: number; importPrice: number; retail: number; worldSold: number; prev: number }>;
   listings: Listing[];
@@ -277,5 +364,6 @@ export interface View {
   finished: boolean; winner?: string; endReason?: string;
   articles: Article[]; adContracts: AdContract[]; mediaUsed: Record<string, number>; competitors: (Omit<Person, 'bids'> & { company: string; monthsLeft: number; offerable: boolean })[]; messages: Message[]; subsidies: Subsidy[]; malls: MallInfo[]; vacant: Vacancy[]; candidates: (Omit<Person, 'bids'> & { myBid?: number; bidders: number })[]; advice: { topic: string; text: string; tone: 'good' | 'bad' | 'info'; building?: string }[];
   rankings: { id: string; name: string; netWorth: number }[];
-  orders: Order[]; contracts: Contract[];
+  orders: Order[]; contracts: Contract[]; deals: Deal[]; ideas: Idea[];
+  labour: Record<string, { people: number; pool: number; taken: number; wage: number; cityWage: number; wageF: number; image: number; imageF: number; available: number }>; // per own facility: the workers it could still hire
 }

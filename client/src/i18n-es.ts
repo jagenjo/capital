@@ -78,7 +78,7 @@ export const ES: Record<string, string> = {
   "Next: luxury downtown": "Siguiente: centro de lujo",
   "Next: downtown": "Siguiente: centro",
   "Towns only grow outwards": "Los pueblos solo crecen hacia fuera",
-  "To the local market": "Al mercado local",
+  "To the local market": "Al mercado local", "Made in this city by": "Se fabrica en esta ciudad por", "You make it in this city": "Lo fabricas en esta ciudad",
   "To other companies": "A otras empresas",
   "To the world market": "Al mercado mundial",
   "City growth": "Crecimiento de las ciudades",
@@ -496,7 +496,7 @@ export const ES: Record<string, string> = {
 
   // ---------- personnel
   "Efficiency": "Eficiencia", "Productivity": "Productividad", "Insight": "Análisis", "— unassigned —": "— sin asignar —", "Salary ": "Sueldo ", 
-  "Renew": "Renovar", "Bid": "Pujar", "Update ": "Actualizar ", "Your bid ": "Tu puja ", "Withdraw": "Retirar", " — it renews at the same salary unless a rival outbids you; make a renewal offer to keep them from being poached.": " — se renueva con el mismo sueldo salvo que un rival puje más; haz una oferta de renovación para evitar que te lo quiten.",
+  "Renew": "Renovar", "Make offer": "Hacer oferta", "Update offer": "Actualizar oferta", "Your offer ": "Tu oferta ", "Withdraw": "Retirar", " — it renews at the same salary unless a rival outbids you; make a renewal offer to keep them from being poached.": " — se renueva con el mismo sueldo salvo que un rival puje más; haz una oferta de renovación para evitar que te lo quiten.",
   "No managers hired. A manager assigned to a facility raises its efficiency and productivity and cuts its wage and maintenance costs. Bonuses are doubled in the building type the manager specialises in.": "No hay gerentes contratados. Un gerente asignado a una instalación mejora su eficiencia y productividad y reduce sus costes de salarios y mantenimiento. Las bonificaciones se duplican en el tipo de edificio en que el gerente se especializa.",
   "No advisor hired. Advisors study one field and report insights every month; better advisors report more.": "No hay asesor contratado. Los asesores estudian un campo e informan cada mes; los mejores informan más.",
   "Insights this month": "Análisis de este mes", " clickable": " pulsable", "Nothing to report.": "Nada que informar.", "Monthly payroll: ": "Nómina mensual: ",
@@ -565,7 +565,7 @@ export const ES: Record<string, string> = {
   "Yes": "Sí", "No": "No", "none": "ninguno", "—": "—",
   // ---------- extra phrases (strings the UI/engine builds in one piece)
   "A building belongs to its nearest city (labour, wages, customers). Everything is executed when the month turns: set staffing, prices and suppliers, then press \"End turn\".": "Un edificio pertenece a su ciudad más cercana (mano de obra, salarios, clientes). Todo se ejecuta al cambiar de mes: fija personal, precios y proveedores y pulsa \"Terminar turno\".",
-  "A new short list appears every round and unhired people leave. Bids are sealed: when the turn ends the highest monthly salary offer wins each candidate (the winner pays the salary they bid). You can bid on several; you keep at least 2 months of the salary in cash.": "Cada ronda aparece una lista corta nueva y quienes no han sido contratados se marchan. Las pujas son selladas: al terminar el turno, la oferta de sueldo mensual más alta gana a cada candidato (el ganador paga el sueldo que pujó). Puedes pujar por varios; debes conservar en efectivo al menos 2 meses de sueldo.",
+  "A new short list appears every round and unhired people leave. Offers are sealed: when the turn ends the highest monthly salary offer wins each candidate (the winner pays the salary they offered). You can make offers to several; you keep at least 2 months of the salary in cash.": "Cada ronda aparece una lista corta nueva y quienes no han sido contratados se marchan. Las ofertas son selladas: al terminar el turno, la oferta de sueldo mensual más alta gana a cada candidato (el ganador paga el sueldo que ofreció). Puedes hacer ofertas a varios; debes conservar en efectivo al menos 2 meses de sueldo.",
   "Plain, sensible business loans. Cheaper when you pledge facilities.": "Préstamos empresariales sencillos y sensatos. Más baratos si pignoras instalaciones.",
   "Short loans for working capital. Quick, but a bit dearer.": "Préstamos cortos de capital circulante. Rápidos, pero algo más caros.",
   "Big cheques, interest only, everything back at the deadline.": "Grandes cheques, solo intereses, todo se devuelve al vencimiento.",

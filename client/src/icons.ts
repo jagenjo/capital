@@ -1,5 +1,6 @@
 // Small stroke icons (16x16, currentColor) used in the navigation, top bar and settings.
 const P: Record<string, string> = {
+  factory: '<path d="M1.5 14V7.5l3.5 2v-2l3.5 2v-2l3.5 2V2.5h2.5V14z"/><path d="M4 12h1M7 12h1M10.5 12h1"/>',
   desk: '<rect x="2" y="3" width="12" height="8.5" rx="1"/><path d="M5 14h6M8 11.5V14M5 6.5h6M5 8.5h3.5"/>',
   map: '<path d="M1.5 3.5l4-1.5 5 1.5 4-1.5v10l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/>',
   buildings: '<rect x="2.5" y="5" width="6" height="9"/><rect x="8.5" y="2" width="5" height="12"/><path d="M4.5 8h2M4.5 11h2M10.5 5h1M10.5 8h1M10.5 11h1"/>',

@@ -8,7 +8,7 @@ import { nearestCity } from '../../shared/world.js';
 import { h, num, money } from './util.js';
 import { S, companyOf } from './state.js';
 
-export const COL: Record<string, string> = { d: '#1d4f8a', a: '#3b7bbf', g: '#8fbf5f', f: '#d6c568', t: '#3f8a4a', m: '#8a8178', o: '#4a3b4f', e: '#b0653a', c: '#3fb5a0', x: '#8e5ab8', r: '#6b5640', u: '#8e8e99', l: '#b59a4a', w: '#c8b88c', i: '#2b2b30', s: '#b8bca8', p: '#7a5a3a', h: '#d9c98a' };
+export const COL: Record<string, string> = { d: '#1d4f8a', a: '#3b7bbf', g: '#8fbf5f', f: '#d6c568', t: '#3f8a4a', m: '#8a8178', o: '#4a3b4f', e: '#b0653a', c: '#3fb5a0', x: '#8e5ab8', r: '#6b5640', u: '#8e8e99', l: '#b59a4a', w: '#c8b88c', i: '#2b2b30', s: '#b8bca8', p: '#7a5a3a', h: '#d9c98a', k: '#2b3566', y: '#8fa0b8', z: '#b8a08f', j: '#9db8a0', v: '#cbb86a' };
 let W = 900, H = 620;              // zoom view canvas size (set by the layout)
 export function setViewSize(w: number, h: number) { W = Math.max(300, Math.floor(w)); H = Math.max(200, Math.floor(h)); }
 const IMG_ZOOM = 4.5;              // below this px/tile the 1px image is drawn instead of individual tiles
@@ -58,12 +58,12 @@ export function makeWorldImage(w: number, h_: number, tiles: string, rails: { ti
 }
 
 export function findResources(tiles: string): number[] {
-  const out: number[] = []; for (let i = 0; i < tiles.length; i++) if (tiles[i] === 'o' || tiles[i] === 'e' || tiles[i] === 'c' || tiles[i] === 'x') out.push(i); return out;
+  const out: number[] = []; for (let i = 0; i < tiles.length; i++) if (tiles[i] === 'o' || tiles[i] === 'k' || tiles[i] === 'v' || tiles[i] === 'e' || tiles[i] === 'c' || tiles[i] === 'x') out.push(i); return out;
 }
 /** Resource icon: oil = black drop disc with yellow ring, ore = orange diamond. Centered at cx,cy with the given size. */
 export function resIcon(g: CanvasRenderingContext2D, ch: string, cx: number, cy: number, size: number) {
   const r = size / 2; g.lineWidth = Math.max(1, size * 0.14);
-  if (ch === 'o') { g.fillStyle = '#111'; g.strokeStyle = '#ffd400'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#ffd400'; g.beginPath(); g.arc(cx, cy, r * 0.35, 0, 7); g.fill(); }
+  if (ch === 'o' || ch === 'k') { g.fillStyle = '#111'; g.strokeStyle = '#ffd400'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#ffd400'; g.beginPath(); g.arc(cx, cy, r * 0.35, 0, 7); g.fill(); }
   else { g.fillStyle = '#ff9a3c'; g.strokeStyle = '#3a1d0a'; g.beginPath(); g.moveTo(cx, cy - r); g.lineTo(cx + r, cy); g.lineTo(cx, cy + r); g.lineTo(cx - r, cy); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#fff2d0'; g.fillRect(cx - r * 0.2, cy - r * 0.45, r * 0.25, r * 0.25); }
 }
 
@@ -228,7 +228,8 @@ export function drawTile(g: CanvasRenderingContext2D, ch: string, x: number, y: 
     case 't': g.fillStyle = '#245a2f'; for (let k = 0; k < 2; k++) { g.beginPath(); g.arc(sx + z * (0.3 + 0.4 * hash(x, y, k + 1)), sy + z * (0.35 + 0.35 * hash(x, y, k + 3)), z * 0.24, 0, 7); g.fill(); } break;
     case 'g': if (hv > 0.6) { g.fillStyle = 'rgba(40,110,40,.4)'; g.fillRect(sx + z * hv * 0.6, sy + z * 0.5, Math.max(1, z * 0.08), z * 0.2); } break;
     case 'm': g.fillStyle = '#6a625a'; g.beginPath(); g.moveTo(sx + z * 0.5, sy + z * 0.12); g.lineTo(sx + z * 0.95, sy + z * 0.9); g.lineTo(sx + z * 0.05, sy + z * 0.9); g.fill(); g.fillStyle = '#e8e8ec'; g.beginPath(); g.moveTo(sx + z * 0.5, sy + z * 0.12); g.lineTo(sx + z * 0.62, sy + z * 0.38); g.lineTo(sx + z * 0.38, sy + z * 0.38); g.fill(); break;
-    case 'e': case 'c': case 'x': g.fillStyle = '#5d4a3a'; g.beginPath(); g.moveTo(sx + z * 0.1, sy + z * 0.9); g.lineTo(sx + z * 0.3, sy + z * 0.35); g.lineTo(sx + z * 0.55, sy + z * 0.55); g.lineTo(sx + z * 0.72, sy + z * 0.25); g.lineTo(sx + z * 0.92, sy + z * 0.9); g.fill(); g.fillStyle = ch === 'c' ? '#3ff0d0' : ch === 'x' ? '#e0a8ff' : '#ff9a3c'; g.fillRect(sx + z * 0.32, sy + z * 0.62, z * 0.14, z * 0.12); g.fillRect(sx + z * 0.62, sy + z * 0.55, z * 0.12, z * 0.12); g.fillRect(sx + z * 0.5, sy + z * 0.78, z * 0.1, z * 0.1); break;
+    case 'e': case 'c': case 'x': case 'v': g.fillStyle = '#5d4a3a'; g.beginPath(); g.moveTo(sx + z * 0.1, sy + z * 0.9); g.lineTo(sx + z * 0.3, sy + z * 0.35); g.lineTo(sx + z * 0.55, sy + z * 0.55); g.lineTo(sx + z * 0.72, sy + z * 0.25); g.lineTo(sx + z * 0.92, sy + z * 0.9); g.fill(); g.fillStyle = ch === 'c' ? '#3ff0d0' : ch === 'x' ? '#e0a8ff' : '#ff9a3c'; g.fillRect(sx + z * 0.32, sy + z * 0.62, z * 0.14, z * 0.12); g.fillRect(sx + z * 0.62, sy + z * 0.55, z * 0.12, z * 0.12); g.fillRect(sx + z * 0.5, sy + z * 0.78, z * 0.1, z * 0.1); break;
+    case 'k': g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(sx + z * 0.1, sy + z * 0.85); g.lineTo(sx + z * 0.9, sy + z * 0.85); g.stroke(); g.fillStyle = '#d9a82a'; g.fillRect(sx + z * 0.3, sy + z * 0.4, z * 0.4, z * 0.1); g.fillStyle = '#111'; g.fillRect(sx + z * 0.45, sy + z * 0.15, z * 0.1, z * 0.7); break; // offshore oil field: a derrick standing in the water
     case 'o': g.strokeStyle = '#111'; g.lineWidth = Math.max(1, z * 0.07); g.beginPath(); g.moveTo(sx + z * 0.3, sy + z * 0.85); g.lineTo(sx + z * 0.5, sy + z * 0.2); g.lineTo(sx + z * 0.7, sy + z * 0.85); g.moveTo(sx + z * 0.38, sy + z * 0.6); g.lineTo(sx + z * 0.62, sy + z * 0.6); g.stroke(); g.fillStyle = '#000'; g.beginPath(); g.arc(sx + z * 0.2, sy + z * 0.8, z * 0.1, 0, 7); g.fill(); break;
     case 'r': {
       g.strokeStyle = '#5b4b3a'; g.lineCap = 'round'; g.lineWidth = Math.max(2, z * 0.34); const cx = sx + z / 2, cy = sy + z / 2;
@@ -265,6 +266,21 @@ export function drawTile(g: CanvasRenderingContext2D, ch: string, x: number, y: 
       for (let k = 0; k < n; k++) { const hx = sx + z * (0.08 + 0.5 * hash(x, y, k + 5)), hy = sy + z * (0.15 + 0.45 * hash(x, y, k + 9)), hw = z * 0.32; g.fillStyle = '#e9e2d0'; g.fillRect(hx, hy + hw * 0.4, hw, hw * 0.7); g.fillStyle = ['#c0504d', '#b06a3a', '#8a5a4a'][Math.floor(hash(x, y, k + 20) * 3)]; g.beginPath(); g.moveTo(hx - 1, hy + hw * 0.45); g.lineTo(hx + hw / 2, hy); g.lineTo(hx + hw + 1, hy + hw * 0.45); g.fill(); }
       break;
     }
+    case 'y': { // bank: grey stone building with columns and a gold dollar sign
+      g.fillStyle = '#c9ccd3'; g.fillRect(sx, sy, z, z); g.fillStyle = '#e9ebf0'; g.fillRect(sx + z * 0.1, sy + z * 0.4, z * 0.8, z * 0.5); g.fillStyle = '#9aa0ad'; g.beginPath(); g.moveTo(sx + z * 0.04, sy + z * 0.42); g.lineTo(sx + z * 0.5, sy + z * 0.12); g.lineTo(sx + z * 0.96, sy + z * 0.42); g.fill();
+      g.fillStyle = '#6f7686'; for (let k = 0; k < 4; k++) g.fillRect(sx + z * (0.17 + k * 0.2), sy + z * 0.48, z * 0.07, z * 0.4);
+      g.fillStyle = '#d4a017'; g.beginPath(); g.arc(sx + z * 0.5, sy + z * 0.3, z * 0.1, 0, 7); g.fill(); break;
+    }
+    case 'z': { // media house: a low building with a mast and a satellite dish
+      g.fillStyle = '#d8d0c0'; g.fillRect(sx, sy, z, z); g.fillStyle = '#7a5a8a'; g.fillRect(sx + z * 0.12, sy + z * 0.45, z * 0.76, z * 0.45); g.fillStyle = '#f4efe2'; for (let k = 0; k < 3; k++) g.fillRect(sx + z * (0.2 + k * 0.22), sy + z * 0.58, z * 0.14, z * 0.14);
+      g.strokeStyle = '#333'; g.lineWidth = Math.max(1, z * 0.05); g.beginPath(); g.moveTo(sx + z * 0.78, sy + z * 0.45); g.lineTo(sx + z * 0.78, sy + z * 0.08); g.stroke(); g.fillStyle = '#c0392b'; g.beginPath(); g.arc(sx + z * 0.78, sy + z * 0.08, z * 0.06, 0, 7); g.fill();
+      g.fillStyle = '#eee'; g.beginPath(); g.arc(sx + z * 0.3, sy + z * 0.3, z * 0.13, Math.PI, 0); g.fill(); break;
+    }
+    case 'j': { // stock exchange: a classical hall with a ticker band
+      g.fillStyle = '#d6dccb'; g.fillRect(sx, sy, z, z); g.fillStyle = '#f2f4ea'; g.fillRect(sx + z * 0.08, sy + z * 0.38, z * 0.84, z * 0.52); g.fillStyle = '#7d8f78'; g.beginPath(); g.moveTo(sx + z * 0.02, sy + z * 0.4); g.lineTo(sx + z * 0.5, sy + z * 0.1); g.lineTo(sx + z * 0.98, sy + z * 0.4); g.fill();
+      g.fillStyle = '#2e8b3a'; g.fillRect(sx + z * 0.14, sy + z * 0.44, z * 0.72, z * 0.1); g.fillStyle = '#b03a2e'; g.fillRect(sx + z * 0.14, sy + z * 0.56, z * 0.4, z * 0.07);
+      g.fillStyle = '#8f8f76'; for (let k = 0; k < 4; k++) g.fillRect(sx + z * (0.18 + k * 0.18), sy + z * 0.66, z * 0.06, z * 0.22); break;
+    }
     case 'h': {
       // town hall: stone plaza with a columned building and a flag
       g.fillStyle = '#d9d2b8'; g.fillRect(sx, sy, z, z); g.fillStyle = '#efe9d4'; g.fillRect(sx + z * 0.1, sy + z * 0.42, z * 0.8, z * 0.48);
@@ -279,6 +295,24 @@ export function drawTile(g: CanvasRenderingContext2D, ch: string, x: number, y: 
       if (hv > 0.35) { g.fillStyle = '#f2f2f2'; g.beginPath(); g.moveTo(sx + z * 0.2, sy + z * 0.72); g.lineTo(sx + z * 0.8, sy + z * 0.72); g.lineTo(sx + z * 0.68, sy + z * 0.92); g.lineTo(sx + z * 0.32, sy + z * 0.92); g.fill(); g.fillStyle = '#c0504d'; g.fillRect(sx + z * 0.46, sy + z * 0.5, z * 0.05, z * 0.22); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(sx + z * 0.52, sy + z * 0.5); g.lineTo(sx + z * 0.74, sy + z * 0.7); g.lineTo(sx + z * 0.52, sy + z * 0.7); g.fill(); }
       break;
     }
+  }
+  if (ch === 'g' || ch === 'f' || ch === 't') countryside(g, ch, x, y, sx, sy, z, at);
+}
+/** Scattered cottages, farmsteads and small shops in the countryside: more of them next to a road, a few in the forest. Only decoration (the tiles stay free). */
+function countryside(g: CanvasRenderingContext2D, ch: string, x: number, y: number, sx: number, sy: number, z: number, at: (x: number, y: number) => string) {
+  const nearRoad = 'rpi'.includes(at(x + 1, y)) || 'rpi'.includes(at(x - 1, y)) || 'rpi'.includes(at(x, y + 1)) || 'rpi'.includes(at(x, y - 1));
+  const p = hash(x, y, 91), chance = ch === 't' ? 0.008 : nearRoad ? 0.1 : ch === 'f' ? 0.03 : 0.02; if (p > chance) return;
+  const kind = hash(x, y, 92); const ox = 0.12 + hash(x, y, 93) * 0.4, oy = 0.18 + hash(x, y, 94) * 0.35;
+  const bx = sx + z * ox, by = sy + z * oy, w = z * 0.44, hh = z * 0.36;
+  if (kind < 0.62 || ch === 't') { // a small house: white-washed walls, red or brown roof, a little door
+    g.fillStyle = ['#eadfc6', '#d9c7a0', '#e6e0d4'][Math.floor(hash(x, y, 95) * 3)]; g.fillRect(bx, by + hh * 0.4, w, hh * 0.6);
+    g.fillStyle = ['#b5472f', '#8a4b2b', '#6f5a3a'][Math.floor(hash(x, y, 96) * 3)]; g.beginPath(); g.moveTo(bx - w * 0.1, by + hh * 0.45); g.lineTo(bx + w * 0.5, by); g.lineTo(bx + w * 1.1, by + hh * 0.45); g.fill();
+    g.fillStyle = '#5a4128'; g.fillRect(bx + w * 0.42, by + hh * 0.68, w * 0.16, hh * 0.32);
+  } else if (kind < 0.85) { // a barn or small workshop: wide, red, with a pale door
+    g.fillStyle = '#9b3d2e'; g.fillRect(bx, by + hh * 0.3, w * 1.25, hh * 0.7); g.fillStyle = '#6b2a20'; g.beginPath(); g.moveTo(bx - w * 0.05, by + hh * 0.34); g.lineTo(bx + w * 0.62, by); g.lineTo(bx + w * 1.3, by + hh * 0.34); g.fill();
+    g.fillStyle = '#e7d9b8'; g.fillRect(bx + w * 0.45, by + hh * 0.52, w * 0.35, hh * 0.48);
+  } else { // a village shop: blue awning and a sign
+    g.fillStyle = '#d8cfae'; g.fillRect(bx, by + hh * 0.3, w * 1.1, hh * 0.7); g.fillStyle = '#3f66a8'; g.fillRect(bx - w * 0.05, by + hh * 0.3, w * 1.2, hh * 0.18); g.fillStyle = '#f1f1f1'; g.fillRect(bx + w * 0.15, by + hh * 0.58, w * 0.3, hh * 0.3); g.fillStyle = '#5a4128'; g.fillRect(bx + w * 0.7, by + hh * 0.55, w * 0.22, hh * 0.45);
   }
 }
 
