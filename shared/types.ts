@@ -1,5 +1,23 @@
 import type { BuildingType, ProductId, ModuleType, Aspect } from './data.js';
 
+/** A city or town placed by hand: tile position, name and population. */
+export interface PlacedCity { name: string; x: number; y: number; pop: number; town?: boolean }
+/** How the world is drawn. Every field is optional; a missing one means the usual value. */
+export interface MapSettings {
+  sea?: number;        // share of the map under water (0.2 - 0.65, usual 0.4)
+  mountains?: number;  // share of mountain tiles (0 - 0.12, usual 0.035)
+  forest?: number;     // 0 - 1: how wooded the land is (usual 0.5)
+  farmland?: number;   // 0 - 1: how much of the open land is farmland (usual 0.5)
+  edge?: number;       // 0 - 0.8: how strongly the map edges sink into the sea, which makes one continent (usual 0.3)
+  scale?: number;      // 30 - 140: size of the land features, small = many bays and islands (usual 70)
+  coastal?: number;    // 0 - 1: share of the cities that are ports on the coast (usual 0.5)
+  towns?: number;      // 0 - 24: number of small towns (usual: as many as cities)
+  names?: { x: number; y: number; name: string }[]; // generated cities renamed by hand: the tile of their town hall and the new name
+  paint?: [number, string][]; // tiles painted by hand: [tile index, terrain char]
+  drawn?: boolean;     // (in views) a height map is in use; the map itself is not sent
+  height?: string;     // a drawn height map: one byte per tile (WORLD_W x WORLD_H, 0 = deepest, 255 = highest), base64. Replaces the generated land shape.
+  cities?: PlacedCity[]; // cities and towns put on the map by hand: the first big one is the metropolis; the rest of the cities are still placed automatically
+}
 export interface Settings {
   name: string;
   startCash: number;
@@ -9,6 +27,9 @@ export interface Settings {
   aiCompanies: number;
   aiSkill: number;          // 0.5 (easy) .. 1.5 (hard)
   cityCount: number;
+  unlocked?: string[];      // hi-tech goods every company can make from the start (the other hi-tech goods must be researched)
+  startTech?: number;       // starting tech level (0-60, usual 15) of a new company in every product
+  map?: MapSettings;        // terrain and city generation (all optional: the defaults make the usual map)
   citySize?: number;        // how big the cities start, as a multiplier of the usual population (0.4 tiny … 3 huge; 1 = normal)
   maxPlayers: number;
   turnIntervalHours: number; // server plays a turn automatically this often
@@ -43,7 +64,9 @@ export interface City {
   port?: boolean;
   town?: boolean; // small settlement: suburb tiles only, no downtown, no port, no railway
   harbour?: HarbourGood[];
+  rawDock?: number; // metropolis only: tile of the second dock (raw materials); the first dock takes manufactured goods
   radius: number; // approximate city size in tiles
+  fixed?: { x: number; y: number }; // placed by hand at this tile
 }
 
 export interface StoreSlot {
@@ -222,7 +245,11 @@ export interface AdContract { id: string; owner: string; media: string; product:
 export interface UsedTruck { id: number; q: number; price: number; since: number }
 /** A shop on the map with trucks on a shelf (anyone can buy them for a depot). */
 export interface TruckShop { building: string; slot: number; name: string; city: number; owner: string; price: number; qty: number; q: number }
+/** A paid search by an operations consultant: this good will be the next shipment into the metropolis harbour. */
+export interface SupplyOrder { company: string; product: ProductId; turn: number }
 export interface GameState {
+  supplyOrders?: SupplyOrder[];
+  farmsteads?: boolean; // rural houses have been scattered over the map
   deposits?: Deposit[];
   deals?: Deal[]; // offers to sell knowledge or facilities, and the recent finished ones
   articles?: Article[]; // paid newspaper notices
@@ -273,6 +300,7 @@ export type Action =
   | { type: 'lobby'; city: number; goal: LobbyGoal; amount: number }
   | { type: 'setLogo'; logo: Logo | null }
   | { type: 'setNotes'; text: string }
+  | { type: 'searchSupply'; product: ProductId }
   | { type: 'setCarrier'; id: string; product: ProductId; carrier: Carrier }
   | { type: 'buyTrucks'; id: string; kind: 'truck' | 'reefer'; n: number; from?: string } // from: 'own' (your factories), 'shop:<building>#<slot>', 'used:<offer id>'; n < 0 sells
   | { type: 'renameCompany'; name: string }
@@ -359,7 +387,7 @@ export interface View {
   dist: number[][];
   me: Company & { netWorth: number; maxDebt: number; overdraftLimit: number };
   buildings: Building[];             // own buildings (full)
-  others: { building?: number; id: string; owner: string; type: BuildingType; city: number; idx: number; name: string; product: ProductId | null; super?: boolean; products?: ProductId[]; local?: { q: number; brand: number; ask: number; out: number; price: number | null; stock: number }; sells?: { product: ProductId; price: number; q: number; qty?: number }[]; shelf?: { product: ProductId; price: number; q: number; qty: number }[] }[];
+  others: { open?: Record<string, number>; building?: number; id: string; owner: string; type: BuildingType; city: number; idx: number; name: string; product: ProductId | null; super?: boolean; products?: ProductId[]; local?: { q: number; brand: number; ask: number; out: number; price: number | null; stock: number }; sells?: { product: ProductId; price: number; q: number; qty?: number }[]; shelf?: { product: ProductId; price: number; q: number; qty: number }[] }[];
   companies: { id: string; name: string; color: string; portrait: number; logo?: Logo; isAI: boolean; netWorth: number; price: number; prevPrice: number; priceHist: number[]; shares: number; float: number; held: number; lastDps: number; holders: { id: string; qty: number }[]; buildings: number; ready: boolean; bankrupt: boolean; online: boolean; friend: number | null }[];
   lots: Record<string, Lot>;
   market: Record<string, { idx: number; demand: number; importPrice: number; retail: number; worldSold: number; prev: number }>;
@@ -372,6 +400,6 @@ export interface View {
   finished: boolean; winner?: string; endReason?: string;
   articles: Article[]; adContracts: AdContract[]; mediaUsed: Record<string, number>; competitors: (Omit<Person, 'bids'> & { company: string; monthsLeft: number; offerable: boolean })[]; messages: Message[]; subsidies: Subsidy[]; malls: MallInfo[]; vacant: Vacancy[]; candidates: (Omit<Person, 'bids'> & { myBid?: number; bidders: number })[]; advice: { topic: string; text: string; tone: 'good' | 'bad' | 'info'; building?: string }[];
   rankings: { id: string; name: string; netWorth: number }[];
-  orders: Order[]; contracts: Contract[]; deals: Deal[]; ideas: Idea[];
+  orders: Order[]; supplyOrders: SupplyOrder[]; contracts: Contract[]; deals: Deal[]; ideas: Idea[];
   labour: Record<string, { people: number; pool: number; taken: number; wage: number; cityWage: number; wageF: number; image: number; imageF: number; available: number }>; // per own facility: the workers it could still hire
 }

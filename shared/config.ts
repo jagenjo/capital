@@ -250,6 +250,7 @@ P('SUBSIDY_MAX', 5, 'Subsidies at once', 'The most open subsidy offers.', 0, 30,
 G('Harbours');
 P('HARBOUR_SLOTS', 4, 'Goods per harbour', 'Different goods a port keeps in stock.', 1, 20, 1);
 P('HARBOUR_LIFE', 12, 'Harbour stock life', 'Months a harbour keeps a good before replacing it.', 1, 60, 1, 'months');
+P('SUPPLY_SEARCH_FEE', 25000, 'Supply search fee', 'What an operations consultant charges to find a world supplier for the next shipment of a good.', 0, 1000000, 1000);
 
 // ---------------------------------------------------------------- values
 /** The current values. Modules read them (CFG.KEY) or follow them through the constants they copy from here. */

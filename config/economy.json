@@ -179,7 +179,8 @@
   "SUBSIDY_LIFE": 10,
   "SUBSIDY_MAX": 5,
   "HARBOUR_SLOTS": 4,
-  "HARBOUR_LIFE": 12
+  "HARBOUR_LIFE": 12,
+  "SUPPLY_SEARCH_FEE": 25000
  },
  "tables": {
   "products": {
@@ -465,92 +466,158 @@
   },
   "taste": {
    "sugar": {
-    "downtown": 1,
-    "suburb": 1
+    "rural": 1,
+    "town": 1,
+    "suburban": 1,
+    "urban": 1,
+    "luxury": 1
    },
    "bread": {
-    "downtown": 0.9,
-    "suburb": 1.08
+    "rural": 1.15,
+    "town": 1.1,
+    "suburban": 1.08,
+    "urban": 0.9,
+    "luxury": 0.8
    },
    "dairy": {
-    "downtown": 0.9,
-    "suburb": 1.08
+    "rural": 1.1,
+    "town": 1.1,
+    "suburban": 1.08,
+    "urban": 0.9,
+    "luxury": 0.85
    },
    "pastry": {
-    "downtown": 1.35,
-    "suburb": 0.85
+    "rural": 0.7,
+    "town": 0.8,
+    "suburban": 0.85,
+    "urban": 1.35,
+    "luxury": 1.5
    },
    "canned": {
-    "downtown": 0.95,
-    "suburb": 1.05
+    "rural": 1.15,
+    "town": 1.1,
+    "suburban": 1.05,
+    "urban": 0.95,
+    "luxury": 0.8
    },
    "beverages": {
-    "downtown": 1.1,
-    "suburb": 0.95
+    "rural": 0.9,
+    "town": 0.9,
+    "suburban": 0.95,
+    "urban": 1.1,
+    "luxury": 1.1
    },
    "alcohol": {
-    "downtown": 1.25,
-    "suburb": 0.88
+    "rural": 0.8,
+    "town": 0.85,
+    "suburban": 0.88,
+    "urban": 1.25,
+    "luxury": 1.6
    },
    "ultrafood": {
-    "downtown": 0.9,
-    "suburb": 1.1
+    "rural": 1,
+    "town": 1.05,
+    "suburban": 1.1,
+    "urban": 0.9,
+    "luxury": 0.8
    },
    "meat": {
-    "downtown": 0.85,
-    "suburb": 1.12
+    "rural": 1.15,
+    "town": 1.1,
+    "suburban": 1.12,
+    "urban": 0.85,
+    "luxury": 0.8
    },
    "furniture": {
-    "downtown": 0.65,
-    "suburb": 1.3
+    "rural": 0.7,
+    "town": 1,
+    "suburban": 1.3,
+    "urban": 0.65,
+    "luxury": 0.9
    },
    "clothing": {
-    "downtown": 1.4,
-    "suburb": 0.8
+    "rural": 0.7,
+    "town": 0.8,
+    "suburban": 0.8,
+    "urban": 1.4,
+    "luxury": 1.5
    },
    "appliances": {
-    "downtown": 0.7,
-    "suburb": 1.25
+    "rural": 0.8,
+    "town": 1,
+    "suburban": 1.25,
+    "urban": 0.7,
+    "luxury": 1
    },
    "computers": {
-    "downtown": 1.3,
-    "suburb": 0.85
+    "rural": 0.5,
+    "town": 0.7,
+    "suburban": 0.85,
+    "urban": 1.3,
+    "luxury": 1.5
    },
    "machinery": {
-    "downtown": 0.5,
-    "suburb": 1.25
+    "rural": 1.3,
+    "town": 1.2,
+    "suburban": 1.25,
+    "urban": 0.5,
+    "luxury": 0.3
    },
    "hygiene": {
-    "downtown": 1.1,
-    "suburb": 0.95
+    "rural": 0.9,
+    "town": 0.95,
+    "suburban": 0.95,
+    "urban": 1.1,
+    "luxury": 1.2
    },
    "cleaning": {
-    "downtown": 0.8,
-    "suburb": 1.15
+    "rural": 1,
+    "town": 1.1,
+    "suburban": 1.15,
+    "urban": 0.8,
+    "luxury": 0.7
    },
    "shoes": {
-    "downtown": 1.3,
-    "suburb": 0.85
+    "rural": 0.75,
+    "town": 0.85,
+    "suburban": 0.85,
+    "urban": 1.3,
+    "luxury": 1.4
    },
    "cars": {
-    "downtown": 0.55,
-    "suburb": 1.4
+    "rural": 0.9,
+    "town": 1,
+    "suburban": 1.4,
+    "urban": 0.55,
+    "luxury": 1.1
    },
    "trucks": {
-    "downtown": 1,
-    "suburb": 1
+    "rural": 1,
+    "town": 1,
+    "suburban": 1,
+    "urban": 1,
+    "luxury": 1
    },
    "phones": {
-    "downtown": 1.4,
-    "suburb": 0.8
+    "rural": 0.5,
+    "town": 0.7,
+    "suburban": 0.8,
+    "urban": 1.4,
+    "luxury": 1.6
    },
    "tvs": {
-    "downtown": 1,
-    "suburb": 1
+    "rural": 0.6,
+    "town": 0.8,
+    "suburban": 1,
+    "urban": 1,
+    "luxury": 1.5
    },
    "pharma": {
-    "downtown": 1.15,
-    "suburb": 0.9
+    "rural": 1,
+    "town": 1,
+    "suburban": 0.9,
+    "urban": 1.15,
+    "luxury": 1.2
    }
   },
   "buildings": {
@@ -699,6 +766,9 @@
    },
    "j": {
     "price": 0
+   },
+   "n": {
+    "price": 20000
    }
   },
   "pollution": {

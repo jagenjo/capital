@@ -8,7 +8,7 @@ import { nearestCity } from '../../shared/world.js';
 import { h, num, money } from './util.js';
 import { S, companyOf } from './state.js';
 
-export const COL: Record<string, string> = { d: '#1d4f8a', a: '#3b7bbf', g: '#8fbf5f', f: '#d6c568', t: '#3f8a4a', m: '#8a8178', o: '#4a3b4f', e: '#b0653a', c: '#3fb5a0', x: '#8e5ab8', r: '#6b5640', u: '#8e8e99', l: '#b59a4a', w: '#c8b88c', i: '#2b2b30', s: '#b8bca8', p: '#7a5a3a', h: '#d9c98a', k: '#2b3566', y: '#8fa0b8', z: '#b8a08f', j: '#9db8a0', v: '#cbb86a' };
+export const COL: Record<string, string> = { d: '#1d4f8a', a: '#3b7bbf', g: '#8fbf5f', f: '#d6c568', t: '#3f8a4a', m: '#8a8178', o: '#4a3b4f', e: '#b0653a', c: '#3fb5a0', x: '#8e5ab8', r: '#6b5640', u: '#8e8e99', l: '#b59a4a', w: '#c8b88c', i: '#2b2b30', s: '#b8bca8', p: '#7a5a3a', h: '#d9c98a', k: '#2b3566', y: '#8fa0b8', z: '#b8a08f', j: '#9db8a0', v: '#cbb86a', n: '#c9b98a' };
 let W = 900, H = 620;              // zoom view canvas size (set by the layout)
 export function setViewSize(w: number, h: number) { W = Math.max(300, Math.floor(w)); H = Math.max(200, Math.floor(h)); }
 const IMG_ZOOM = 4.5;              // below this px/tile the 1px image is drawn instead of individual tiles
@@ -252,6 +252,11 @@ export function drawTile(g: CanvasRenderingContext2D, ch: string, x: number, y: 
       g.fillStyle = 'rgba(255,250,215,.85)'; if (z >= 14) for (let wy = 0; wy < hgt * 5; wy++) for (let wx = 0; wx < 3; wx++) if (hash(x * 3 + wx, y * 5 + wy) > 0.25) g.fillRect(sx + z * (0.2 + wx * 0.24), sy + z * (1 - hgt + wy * 0.18), z * 0.1, z * 0.08);
       break;
     }
+    case 'n': { /* farmstead: one or two houses and a barn on trampled ground */
+      g.fillStyle = 'rgba(120,95,55,.3)'; g.fillRect(sx + z * 0.1, sy + z * 0.1, z * 0.8, z * 0.8);
+      for (let k = 0; k < 2; k++) { const hx = sx + z * (0.12 + 0.45 * hash(x, y, k + 21)), hy = sy + z * (0.2 + 0.4 * hash(x, y, k + 23)), hw = z * 0.3; g.fillStyle = k ? '#a0522d' : '#e4d8b8'; g.fillRect(hx, hy + hw * 0.45, hw, hw * 0.6); g.fillStyle = '#8a3b2a'; g.beginPath(); g.moveTo(hx - hw * 0.1, hy + hw * 0.5); g.lineTo(hx + hw * 0.5, hy); g.lineTo(hx + hw * 1.1, hy + hw * 0.5); g.fill(); }
+      break;
+    }
     case 'i': g.fillStyle = '#8f8f96'; g.fillRect(sx, sy, z, z); break; // railroad: pavement (the track itself is drawn over it by the rail layer)
     case 'w': {
       // town: a few brown cottages with red roofs round a yard, on trampled ground
@@ -296,26 +301,7 @@ export function drawTile(g: CanvasRenderingContext2D, ch: string, x: number, y: 
       break;
     }
   }
-  if (ch === 'g' || ch === 'f' || ch === 't') countryside(g, ch, x, y, sx, sy, z, at);
 }
-/** Scattered cottages, farmsteads and small shops in the countryside: more of them next to a road, a few in the forest. Only decoration (the tiles stay free). */
-function countryside(g: CanvasRenderingContext2D, ch: string, x: number, y: number, sx: number, sy: number, z: number, at: (x: number, y: number) => string) {
-  const nearRoad = 'rpi'.includes(at(x + 1, y)) || 'rpi'.includes(at(x - 1, y)) || 'rpi'.includes(at(x, y + 1)) || 'rpi'.includes(at(x, y - 1));
-  const p = hash(x, y, 91), chance = ch === 't' ? 0.008 : nearRoad ? 0.1 : ch === 'f' ? 0.03 : 0.02; if (p > chance) return;
-  const kind = hash(x, y, 92); const ox = 0.12 + hash(x, y, 93) * 0.4, oy = 0.18 + hash(x, y, 94) * 0.35;
-  const bx = sx + z * ox, by = sy + z * oy, w = z * 0.44, hh = z * 0.36;
-  if (kind < 0.62 || ch === 't') { // a small house: white-washed walls, red or brown roof, a little door
-    g.fillStyle = ['#eadfc6', '#d9c7a0', '#e6e0d4'][Math.floor(hash(x, y, 95) * 3)]; g.fillRect(bx, by + hh * 0.4, w, hh * 0.6);
-    g.fillStyle = ['#b5472f', '#8a4b2b', '#6f5a3a'][Math.floor(hash(x, y, 96) * 3)]; g.beginPath(); g.moveTo(bx - w * 0.1, by + hh * 0.45); g.lineTo(bx + w * 0.5, by); g.lineTo(bx + w * 1.1, by + hh * 0.45); g.fill();
-    g.fillStyle = '#5a4128'; g.fillRect(bx + w * 0.42, by + hh * 0.68, w * 0.16, hh * 0.32);
-  } else if (kind < 0.85) { // a barn or small workshop: wide, red, with a pale door
-    g.fillStyle = '#9b3d2e'; g.fillRect(bx, by + hh * 0.3, w * 1.25, hh * 0.7); g.fillStyle = '#6b2a20'; g.beginPath(); g.moveTo(bx - w * 0.05, by + hh * 0.34); g.lineTo(bx + w * 0.62, by); g.lineTo(bx + w * 1.3, by + hh * 0.34); g.fill();
-    g.fillStyle = '#e7d9b8'; g.fillRect(bx + w * 0.45, by + hh * 0.52, w * 0.35, hh * 0.48);
-  } else { // a village shop: blue awning and a sign
-    g.fillStyle = '#d8cfae'; g.fillRect(bx, by + hh * 0.3, w * 1.1, hh * 0.7); g.fillStyle = '#3f66a8'; g.fillRect(bx - w * 0.05, by + hh * 0.3, w * 1.2, hh * 0.18); g.fillStyle = '#f1f1f1'; g.fillRect(bx + w * 0.15, by + hh * 0.58, w * 0.3, hh * 0.3); g.fillStyle = '#5a4128'; g.fillRect(bx + w * 0.7, by + hh * 0.55, w * 0.22, hh * 0.45);
-  }
-}
-
 /** Railway tile: grey pavement under wooden sleepers and two steel rails towards every neighbouring rail tile (on(x,y) tells where track exists). */
 export function drawRail(g: CanvasRenderingContext2D, x: number, y: number, sx: number, sy: number, z: number, on: (x: number, y: number) => boolean) {
   const cx = sx + z / 2, cy = sy + z / 2; g.lineCap = 'butt';

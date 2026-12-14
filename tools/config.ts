@@ -14,12 +14,12 @@ console.log('baseline :', JSON.stringify(base));
 
 // a change in params and tables
 applyConfig({ params: { BASE_WAGE: 4800, IMPORT_MARKUP: 2, CORP_TAX: 0.5, RETAIL_MARKUP: 2, STORE_SLOTS: 6, GROW_BASE: 0.003, HAUL_RAIL: 3, OVERDRAFT_BASE: 1_000_000, MARKET_REVERT: 5000 /* out of range: clamped */ },
-  tables: { products: { bread: { cap: 600 }, furniture: { demandPerK: 3 } }, buildings: { farm: { cost: 300000 } }, terrain: { g: { price: 99999 } }, lenders: { fnb: { rate: 0.02 } }, taste: { bread: { downtown: 2 } }, bogus: { x: { y: 1 } } } as any });
+  tables: { products: { bread: { cap: 600 }, furniture: { demandPerK: 3 } }, buildings: { farm: { cost: 300000 } }, terrain: { g: { price: 99999 } }, lenders: { fnb: { rate: 0.02 } }, taste: { bread: { urban: 2 } }, bogus: { x: { y: 1 } } } as any });
 const after = snap(); console.log('changed  :', JSON.stringify(after));
 console.log('clamped MARKET_REVERT:', CFG.MARKET_REVERT, '(max', PARAMS.find(p => p.key === 'MARKET_REVERT')!.max + ')');
 const ok = (what: string, cond: boolean) => console.log((cond ? '  ✓ ' : '  ✗ FAILED ') + what);
 ok('BASE_WAGE reprices made goods (cars)', after.cars > before.cars); ok('IMPORT_MARKUP follows', after.imp === 2);
-ok('table values reach the data (farm cost, grass price, lender rate, taste)', after.farm === 300000 && after.grass === 99999 && after.fnb === 0.02 && after.tasteBread![0] === 2);
+ok('table values reach the data (farm cost, grass price, lender rate, taste)', after.farm === 300000 && after.grass === 99999 && after.fnb === 0.02 && after.tasteBread![3] === 2);
 ok('STORE_SLOTS / GROW / HAUL follow', after.slots === 6 && after.grow === 0.003 && after.rail === 3);
 const { s: s1, c: c1 } = probe(); ok('the engine uses them: retail price, import price, wage, overdraft, tax', retailRef(s1, 0, 'bread') !== base.retail && importPrice(s1, 'bread') !== base.imp && cityWage(s1, 0) > base.wage * 1.5 && overdraftLimit(s1, c1) > base.over);
 console.log('  cash', base.cash, '->', Math.round(c1.cash), '| company tax', base.tax, '->', Math.round(c1.ledger.tax));

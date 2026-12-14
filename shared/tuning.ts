@@ -2,7 +2,7 @@
 // The values live in the config file (tables section); this module knows what the tables are, reads their defaults from the game's data,
 // and copies the current values into the data (and reprices the goods) whenever the config changes.
 import { PRODUCT_LIST, PRODUCTS, BUILDINGS, BUILD_TURNS, TERRAIN_INFO, LENDERS, MEDIA, CATEGORY_NAME, repriceProducts, type ProductId, type BuildingType, type Terrain } from './data.js';
-import { TASTE, FACTORY_POLLUTION } from './engine.js';
+import { TASTE, TIERS, TIER_NAME, FACTORY_POLLUTION } from './engine.js';
 import { TABLE_VALUES, onConfig, type TableValues } from './config.js';
 
 export interface TableCol { key: string; label: string; desc: string; min: number; max: number; step: number }
@@ -16,8 +16,8 @@ export const TABLE_DEFS: TableDef[] = [
     cols: [col('cap', 'Output', 'Units one production line makes in a month.', 1, 100000, 1), col('workers', 'Crew', 'Workers one line needs.', 0, 500, 1), col('spoil', 'Spoilage', 'Share of the stock that spoils every month.', 0, 1, 0.005),
       col('rawPrice', 'Raw price', 'Base price of a raw good (made goods are priced from their ingredients).', 1, 10000, 1), col('demandPerK', 'Demand', 'Consumer goods: units people buy a month for every 1000 inhabitants.', 0, 100, 0.1), col('research', 'Research', 'Hi-tech goods: research points needed to manufacture them.', 0, 5000, 5), col('grow', 'Growing time', 'Farm goods: months before the first harvest after a farm switches to this crop or herd.', 0, 36, 1)],
     rows: prods.map(p => ({ id: p.id, label: p.name, note: CATEGORY_NAME[p.category] + (p.kind === 'raw' ? ' · raw' : p.kind === 'consumer' ? ' · consumer' : ' · intermediate'), cols: ['cap', 'workers', 'spoil', ...(p.kind === 'raw' ? ['rawPrice'] : []), ...(p.kind === 'consumer' ? ['demandPerK'] : []), ...(p.research != null ? ['research'] : []), ...(p.grow != null ? ['grow'] : [])] })) },
-  { id: 'taste', cat: 'Shoppers & demand', title: 'Who buys what', desc: 'How much more (or less) of each good people buy downtown and in the suburbs, compared with the average (1 = average).',
-    cols: [col('downtown', 'Downtown', 'Demand of people who live downtown.', 0, 5, 0.05), col('suburb', 'Suburb', 'Demand of people who live in the suburbs.', 0, 5, 0.05)],
+  { id: 'taste', cat: 'Shoppers & demand', title: 'Who buys what', desc: 'How much more (or less) of each good every kind of neighbourhood buys, compared with the average (1 = average). Every tile with inhabitants buys by its kind: countryside, town, suburb, downtown or luxury quarter.',
+    cols: TIERS.map(k => col(k, TIER_NAME[k], 'Demand of the people of the ' + k + ' tiles.', 0, 5, 0.05)),
     rows: prods.filter(p => p.kind === 'consumer').map(p => ({ id: p.id, label: p.name, note: CATEGORY_NAME[p.category] })) },
   { id: 'buildings', cat: 'Production & facilities', title: 'Buildings', desc: 'What every kind of facility costs to build, how much it costs to keep and how long it takes to build.',
     cols: [col('cost', 'Cost', 'Price of the installation (land and construction tax are extra).', 0, 100000000, 1000), col('maintPct', 'Upkeep %', 'Monthly maintenance as a percentage of the invested value.', 0, 20, 0.05), col('buildTurns', 'Build time', 'Months before it opens.', 0, 36, 1)],
@@ -42,7 +42,7 @@ type Write = (row: string, col: string, v: number) => void;
 const hasTaste = (id: string) => TASTE[id as ProductId] !== undefined;
 const ACCESS: Record<string, { read: Read; write: Write }> = {
   products: { read: (r, c) => { const p = PRODUCTS[r as ProductId]; return p ? (p as unknown as Record<string, number | undefined>)[c] : undefined; }, write: (r, c, v) => { (PRODUCTS[r as ProductId] as unknown as Record<string, number>)[c] = v; } },
-  taste: { read: (r, c) => (TASTE[r as ProductId] ?? [1, 1])[c === 'downtown' ? 0 : 1], write: (r, c, v) => { const t = TASTE[r as ProductId] ?? [1, 1]; const n: [number, number] = [t[0], t[1]]; n[c === 'downtown' ? 0 : 1] = v; TASTE[r as ProductId] = n; } },
+  taste: { read: (r, c) => (TASTE[r as ProductId] ?? [1, 1, 1, 1, 1])[TIERS.indexOf(c as never)], write: (r, c, v) => { const n = [...(TASTE[r as ProductId] ?? [1, 1, 1, 1, 1])]; n[TIERS.indexOf(c as never)] = v; TASTE[r as ProductId] = n; } },
   buildings: { read: (r, c) => c === 'buildTurns' ? BUILD_TURNS[r as BuildingType] : (BUILDINGS[r as BuildingType] as unknown as Record<string, number>)[c], write: (r, c, v) => { if (c === 'buildTurns') BUILD_TURNS[r as BuildingType] = v; else (BUILDINGS[r as BuildingType] as unknown as Record<string, number>)[c] = v; } },
   terrain: { read: (r) => TERRAIN_INFO[r as Terrain]?.price, write: (r, _c, v) => { TERRAIN_INFO[r as Terrain].price = v; } },
   pollution: { read: (r) => FACTORY_POLLUTION[r as ProductId] ?? 0, write: (r, _c, v) => { if (v > 0) FACTORY_POLLUTION[r as ProductId] = v; else delete FACTORY_POLLUTION[r as ProductId]; } },
@@ -57,7 +57,8 @@ for (const t of TABLE_DEFS) { const out: Record<string, Record<string, number>> 
 /** A table patch cleaned up: known rows and columns only, numbers within their limits. */
 export function normalizeTables(raw: TableValues | undefined): TableValues {
   const out: TableValues = {};
-  for (const t of TABLE_DEFS) for (const [r, cols] of Object.entries(raw?.[t.id] ?? {})) for (const [c, v] of Object.entries(cols ?? {})) {
+  for (const t of TABLE_DEFS) for (const [r, cols] of Object.entries(raw?.[t.id] ?? {})) for (const [c0, v] of Object.entries(cols ?? {})) {
+    const c = t.id === 'taste' ? ({ downtown: 'urban', suburb: 'suburban' } as Record<string, string>)[c0] ?? c0 : c0; /* older files had two columns */
     const cd = t.cols.find(x => x.key === c); const def = TABLE_DEFAULTS[t.id][r]?.[c]; if (!cd || def === undefined || typeof v !== 'number' || !Number.isFinite(v)) continue;
     let x = Math.min(cd.max, Math.max(cd.min, v)); if (cd.step >= 1) x = Math.round(x); ((out[t.id] ??= {})[r] ??= {})[c] = x;
   }

@@ -7,9 +7,9 @@ import { ensurePolitics } from '../shared/politics.js';
 import { createGame, addCompany, applyAction, processTurn, DEFAULT_SETTINGS, growthStatus, seedStarter } from '../shared/engine.js';
 import { submitAction, forecast } from '../shared/desk.js';
 import type { Settings, Action } from '../shared/types.js';
-import { PORTRAIT_COUNT } from '../shared/data.js';
+import { PORTRAIT_COUNT, PRODUCTS, WORLD_W, WORLD_H, type ProductId } from '../shared/data.js';
 import { buildWorld } from '../shared/world.js';
-import { buildView, type GameRec, type PlayerRec } from './view.js';
+import { buildView, lightSettings, type GameRec, type PlayerRec } from './view.js';
 import { loadConfig, setConfig, snapshot, configRev } from './config.js';
 
 console.log('Economy config:', loadConfig()); // before any game is loaded: the values follow config/economy.json
@@ -79,7 +79,7 @@ setInterval(() => {
 
 // ---- http
 const app = express();
-app.use(express.json({ limit: '100kb' }));
+app.use(express.json({ limit: '4mb' }));
 
 const wrap = (fn: express.RequestHandler): express.RequestHandler => (req, res, next) => { try { fn(req, res, next); } catch (e: any) { console.error(e); res.status(500).json({ error: String(e?.message ?? e) }); } };
 
@@ -102,7 +102,7 @@ app.post('/api/admin/login', wrap((req, res) => {
   const t = rid(); adminTokens.set(t, Date.now() + 24 * 3600_000); res.json({ token: t });
 }));
 const adminGameInfo = (g: GameRec) => ({
-  id: g.id, name: g.state.settings.name, turn: g.state.turn, finished: g.state.finished, paused: g.paused, nextTurnAt: g.nextTurnAt, settings: g.state.settings,
+  id: g.id, name: g.state.settings.name, turn: g.state.turn, finished: g.state.finished, paused: g.paused, nextTurnAt: g.nextTurnAt, settings: lightSettings(g.state.settings),
   hasPassword: !!g.gameHash, createdAt: g.createdAt,
   players: g.players.map(p => { const c = g.state.companies.find(x => x.id === p.companyId); return { id: p.id, name: p.name, company: c?.name, ready: c?.ready, bankrupt: c?.bankrupt, lastSeen: p.lastSeen }; }),
   ais: g.state.companies.filter(c => c.isAI).map(c => ({ name: c.name, bankrupt: c.bankrupt })),
@@ -113,9 +113,12 @@ app.get('/api/admin/config', adminAuth, wrap((_req, res) => res.json({ rev: conf
 app.put('/api/admin/config', adminAuth, wrap((req, res) => { const c = setConfig(req.body?.config ?? req.body ?? {}); res.json({ rev: configRev(), config: c }); }));
 app.post('/api/admin/config/reset', adminAuth, wrap((_req, res) => { const c = setConfig({}); res.json({ rev: configRev(), config: c }); }));
 app.get('/api/admin/games', adminAuth, wrap((_req, res) => res.json([...games.values()].map(adminGameInfo))));
-app.post('/api/admin/games', adminAuth, wrap((req, res) => {
-  const b = req.body ?? {}; const d = DEFAULT_SETTINGS;
+/** The game settings from a request body (create and map preview), every value limited to its range. */
+function parseSettings(b: any): Settings {
+  const d = DEFAULT_SETTINGS;
   const n = (v: any, def: number, lo: number, hi: number) => { const x = Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : def; };
+  const m = b.map && typeof b.map === 'object' ? b.map : {}; const mp = (k: string, lo: number, hi: number) => { const x = Number(m[k]); return m[k] != null && m[k] !== '' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : undefined; };
+  const map = { sea: mp('sea', 0.15, 0.7), mountains: mp('mountains', 0, 0.15), forest: mp('forest', 0, 1), farmland: mp('farmland', 0, 1), edge: mp('edge', 0, 1), scale: mp('scale', 25, 160), coastal: mp('coastal', 0, 1), towns: mp('towns', 0, 24) };
   const settings: Settings = {
     name: String(b.name ?? '').trim().slice(0, 40) || 'New game',
     startCash: n(b.startCash, d.startCash, 100_000, 100_000_000), startYear: Math.round(n(b.startYear, d.startYear, 1900, 2100)),
@@ -125,6 +128,23 @@ app.post('/api/admin/games', adminAuth, wrap((req, res) => {
     turnIntervalHours: n(b.turnIntervalHours, 24, 0.01, 24 * 30), advanceWhenReady: b.advanceWhenReady !== false,
     seed: b.seed ? Math.round(n(b.seed, 1, 1, 2 ** 31)) : Math.floor(Math.random() * 2 ** 31), events: b.events !== false, starter: b.starter !== false,
   };
+  if (Array.isArray(b.unlocked)) settings.unlocked = b.unlocked.filter((id: unknown) => typeof id === 'string' && PRODUCTS[id as ProductId]?.research);
+  if (b.startTech !== undefined && b.startTech !== '') settings.startTech = Math.round(n(b.startTech, 15, 0, 60));
+  const extra: Record<string, unknown> = {};
+  if (typeof m.height === 'string' && m.height.length <= 200_000) { try { if (Buffer.from(m.height, 'base64').length === WORLD_W * WORLD_H) extra.height = m.height; } catch { /* ignore */ } }
+  if (Array.isArray(m.paint)) { const ps = m.paint.slice(0, 60000).filter((q: any) => Array.isArray(q) && Number.isInteger(q[0]) && q[0] >= 0 && q[0] < WORLD_W * WORLD_H && typeof q[1] === 'string' && 'gftmadoecxvk'.includes(q[1]) && q[1].length === 1).map((q: any) => [q[0], q[1]]); if (ps.length) extra.paint = ps; }
+  if (Array.isArray(m.names)) { const ns = m.names.slice(0, 60).filter((q: any) => q && Number.isInteger(q.x) && Number.isInteger(q.y) && typeof q.name === 'string' && q.name.trim()).map((q: any) => ({ x: q.x, y: q.y, name: q.name.trim().slice(0, 24) })); if (ns.length) extra.names = ns; }
+  if (Array.isArray(m.cities)) { const cs = m.cities.slice(0, 40).map((c: any) => ({ name: String(c?.name ?? '').trim().slice(0, 24) || 'City', x: Math.round(n(c?.x, 0, 3, WORLD_W - 4)), y: Math.round(n(c?.y, 0, 3, WORLD_H - 4)), pop: Math.round(n(c?.pop, 100_000, 1000, 3_000_000)), ...(c?.town ? { town: true } : {}) })); if (cs.length) extra.cities = cs; }
+  if (Object.values(map).some(v => v !== undefined) || Object.keys(extra).length) settings.map = { ...Object.fromEntries(Object.entries(map).filter(([, v]) => v !== undefined)), ...extra };
+  return settings;
+}
+/** A preview of the map the given settings (and seed) would make: tiles and cities, no companies. */
+app.post('/api/admin/preview', adminAuth, wrap((req, res) => {
+  const settings = parseSettings(req.body ?? {}); settings.aiCompanies = 0; const s = createGame(settings); const w = s.world!;
+  res.json({ w: w.w, h: w.h, tiles: w.tiles, seed: settings.seed, cities: s.cities.map(c => ({ id: c.id, name: c.name, x: c.x, y: c.y, port: !!c.port, town: !!c.town, pop: c.pop, radius: c.radius })) });
+}));
+app.post('/api/admin/games', adminAuth, wrap((req, res) => {
+  const b = req.body ?? {}; const settings = parseSettings(b);
   const salt = rid(8); const pw = String(b.gamePassword ?? '');
   const g: GameRec = { id: rid(4), state: createGame(settings), players: [], gameSalt: salt, gameHash: pw ? hash(pw, salt) : null, nextTurnAt: Date.now() + settings.turnIntervalHours * 3600_000, paused: false, createdAt: Date.now() };
   games.set(g.id, g); save(g); res.json(adminGameInfo(g));

@@ -44,7 +44,9 @@ export function createGame(settings: Settings): GameState {
     market: {}, effects: [], news: [], interest: 0.006, finished: false,
   };
   const names = shuffle(s, [...CITY_NAMES]); const size = Math.min(3, Math.max(0.4, settings.citySize ?? 1)); // the cities (and towns) start this many times as big as usual
-  for (let i = 0; i < settings.cityCount; i++) {
+  const placedBy = settings.map?.cities ?? []; const bigHand = placedBy.filter(c => !c.town), townHand = placedBy.filter(c => c.town);
+  const nBig = Math.min(16, Math.max(settings.cityCount, bigHand.length));
+  for (let i = 0; i < nBig; i++) {
     const pop = Math.round(rr(s, 150_000, 900_000) * size / 1000) * 1000;
     s.cities.push({
       id: i, name: names[i % names.length], x: 0, y: 0, pop,
@@ -52,12 +54,18 @@ export function createGame(settings: Settings): GameState {
     });
   }
   const tnames = shuffle(s, [...TOWN_NAMES]);
-  for (let i = 0; i < settings.cityCount; i++) {
+  const townCount = Math.max(townHand.length, Math.round(Math.min(24, Math.max(0, settings.map?.towns ?? settings.cityCount))));
+  for (let i = 0; i < townCount; i++) {
     const pop = Math.round(rr(s, 6000, 55000) * size / 500) * 500;
-    s.cities.push({ id: settings.cityCount + i, name: tnames[i % tnames.length], x: 0, y: 0, pop, wealth: round2(rr(s, 0.7, 1.25)), wageIdx: round2(rr(s, 0.8, 1.15)), priceIdx: round2(rr(s, 0.85, 1.2)), radius: 2, town: true });
+    s.cities.push({ id: nBig + i, name: tnames[i % tnames.length], x: 0, y: 0, pop, wealth: round2(rr(s, 0.7, 1.25)), wageIdx: round2(rr(s, 0.8, 1.15)), priceIdx: round2(rr(s, 0.85, 1.2)), radius: 2, town: true });
   }
   { const m = s.cities[0]; m.pop = Math.round(rr(s, 1_400_000, 2_100_000) * size / 1000) * 1000; m.wealth = round2(rr(s, 1.2, 1.4)); } // the metropolis: sized before the map is drawn
-  buildWorld(s); ensurePolitics(s);
+  /* cities placed by hand keep their name and size, and are built where the admin put them */
+  [...bigHand.map((c, i) => [s.cities[i], c] as const), ...townHand.map((c, i) => [s.cities[nBig + i], c] as const)].forEach(([city, c]) => { city.name = c.name; city.fixed = { x: c.x, y: c.y }; if (!(city.id === 0 && !c.pop)) city.pop = c.pop; });
+  buildWorld(s);
+  for (const r of settings.map?.names ?? []) { const c = s.cities.find(x => Math.floor(x.x / WORLD_SCALE) === r.x && Math.floor(x.y / WORLD_SCALE) === r.y); if (c && r.name) c.name = r.name; } /* cities renamed in the world editor, found by the tile of their town hall */
+  ensurePolitics(s);
+  { const w0 = s.world!, tl = [...w0.tiles]; if (fixSuburbs(tl, w0.w, w0.h)) s.world = { ...w0, tiles: tl.join('') }; } /* small towns are town tiles, suburbs only touch a city */
   refreshHarbours(s); refreshUsedTrucks(s);
   refreshCandidates(s, true);
   { // every map has one big city (city 0) with a harbour and a ready-built shopping mall for sale
@@ -78,7 +86,8 @@ export function createGame(settings: Settings): GameState {
 
 export function addCompany(s: GameState, o: { name: string; isAI?: boolean; playerId?: string; color?: string; portrait?: number }): Company {
   const tech = {} as Record<ProductId, number>, brand = {} as Record<ProductId, number>;
-  for (const p of PRODUCT_LIST) { tech[p.id] = 15; brand[p.id] = 0; }
+  const t0 = Math.min(60, Math.max(0, s.settings.startTech ?? 15));
+  for (const p of PRODUCT_LIST) { tech[p.id] = t0; brand[p.id] = 0; }
   const used = new Set(s.companies.map(c => c.color));
   const c: Company = {
     id: 'c' + s.nextId++, name: o.name, color: o.color ?? COMPANY_COLORS.find(x => !used.has(x)) ?? '#888',
@@ -87,6 +96,7 @@ export function addCompany(s: GameState, o: { name: string; isAI?: boolean; play
     bankrupt: false, negMonths: 0, lossCarry: 0, news: [], loans: [],
   };
   if (c.isAI) { const cons = PRODUCT_LIST.filter(p => p.kind === 'consumer' && p.depth <= 1 && !p.research); c.aiFocus = cons[Math.floor(rnd(s) * cons.length)].id; c.cash = Math.round(c.cash * 1.5); }
+  for (const id of s.settings.unlocked ?? []) { const d = PRODUCTS[id as ProductId]; if (d?.research) (c.research ??= {})[d.id] = d.research; } /* hi-tech goods the game starts with */
   ensureEquity(c); c.price = c.priceHist![0] = Math.max(0.01, round2(c.cash / c.shares!)); if (c.isAI) { c.float = Math.round(c.shares! * 0.3); c.policy = { dividend: 25, invest: 0, target: 'facilities' }; } // AI companies are listed with 30% of the shares on the market
   s.companies.push(c);
   return c;
@@ -261,7 +271,7 @@ export const haulCost = (s: TileCtx, p: ProductId, from: number, to: number) => 
 
 // ---- per-tile figures: population, transport availability (0-100), build price
 type TileCtx = { cities: City[]; emitters?: { idx: number; w: number }[]; turn?: number; world?: { w: number; h: number; tiles: string; qual?: string; rails?: { a: number; b: number; tiles: number[] }[] } };
-const URBAN_W: Record<string, number> = { u: 3, l: 5, s: 1, w: 1, h: 3 }, RURAL_POP: Record<string, number> = { f: 40, g: 12, t: 5, b: 8 };
+const URBAN_W: Record<string, number> = { u: 3, l: 5, s: 1, w: 1, h: 3 }, RURAL_POP: Record<string, number> = { n: 35 }; /* only built-up tiles have people: farmsteads in the countryside */
 const popCache = new WeakMap<object, number[]>(), weightCache = new WeakMap<object, Float32Array>();
 /** Population weight of every tile (0 = not urban). Downtown is fixed; a suburb or town tile weighs more the closer it is to downtown: touching it twice as much as an average one,
  *  fading to a quarter as much far away (so the people crowd around the centre). */
@@ -1216,6 +1226,15 @@ export function applyAction(s: GameState, cid: string, a: Action): Res {
     case 'proposeContract': case 'answerContract': case 'cancelContract': return contractAction(s, cid, a);
     case 'proposeDeal': case 'answerDeal': case 'cancelDeal': return dealAction(s, cid, a);
     case 'donate': return politicsAction(s, cid, a);
+    case 'searchSupply': {
+      const p = (a as { product?: ProductId }).product; if (!p || !PRODUCTS[p]) return err('Choose a good');
+      const m = s.cities[0]; if (!m?.port) return err('The metropolis has no harbour');
+      if (!(c.staff ?? []).some(x => x.kind === 'advisor' && x.spec === 'production')) return err('You need an operations consultant to search for world suppliers');
+      if ((s.supplyOrders ?? []).some(o => o.company === cid)) return err('Your consultant is already searching');
+      if (m.harbour?.some(g => g.product === p && g.qty > 0.5)) return err(PRODUCTS[p].name + ' is already in stock at the harbour');
+      if (c.cash < CFG.SUPPLY_SEARCH_FEE) return err('Not enough cash for the consultant\'s fee');
+      c.cash -= CFG.SUPPLY_SEARCH_FEE; (s.supplyOrders ??= []).push({ company: cid, product: p, turn: s.turn }); return OK;
+    }
     case 'setNotes': { const t = String((a as { text?: unknown }).text ?? '').slice(0, 20000); if (t.trim()) c.notes = t; else delete c.notes; return OK; }
     case 'lobby': case 'setLogo': case 'renameCompany': return hqAction(s, cid, a);
     case 'setCarrier': case 'buyTrucks': return logisticsAction(s, cid, a);
@@ -1305,18 +1324,70 @@ export function harbourStocks(cities: { port?: boolean; harbour?: HarbourGood[] 
   return c?.port ? c.harbour?.find(g => g.product === product && g.qty > 0.5) : undefined;
 }
 let HARBOUR_SLOTS = CFG.HARBOUR_SLOTS, HARBOUR_LIFE = CFG.HARBOUR_LIFE;
-function newHarbourGood(s: GameState, exclude: ProductId[], since: number): HarbourGood {
-  const pool = PRODUCT_LIST.filter(p => !exclude.includes(p.id)); const p = pool[Math.floor(rnd(s) * pool.length)];
-  return { product: p.id, qty: Math.round(p.cap * rr(s, 2, 5)), mult: round2(rr(s, 0.92, 1.08)), since };
+const isRawGood = (p: ProductId) => PRODUCTS[p].kind === 'raw';
+function newHarbourGood(s: GameState, exclude: ProductId[], since: number, only?: 'raw' | 'man', force?: ProductId, bonus = 0): HarbourGood {
+  const pool = PRODUCT_LIST.filter(p => !exclude.includes(p.id) && (!only || (only === 'raw') === isRawGood(p.id))); const p = force ? PRODUCTS[force] : pool[Math.floor(rnd(s) * pool.length)];
+  return { product: p.id, qty: Math.round(p.cap * rr(s, 2, 5)), mult: round2(rr(s, 0.92, 1.08) - bonus), since };
 }
-/** Every port keeps 4 different goods; a good is replaced when it sells out or has been stored for a year. */
+/** The metropolis has two docks: the raw materials dock and the manufactured goods dock. Older maps get the second dock the first time they are seen. */
+function ensureRawDock(s: GameState) {
+  const c = s.cities[0]; const w = s.world; if (!c?.port || c.rawDock != null || !w) return;
+  const W = w.w, H = w.h, tiles = w.tiles.split(''), cx = Math.floor(c.x / WORLD_SCALE), cy = Math.floor(c.y / WORLD_SCALE);
+  let d1 = -1, bd = 1e9; for (let dy = -30; dy <= 30; dy++) for (let dx = -30; dx <= 30; dx++) { const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= W || y >= H || tiles[y * W + x] !== 'p') continue; const d = dx * dx + dy * dy; if (d < bd) { bd = d; d1 = y * W + x; } }
+  if (d1 < 0) return;
+  const sea = new Set<number>([d1]); const q = [d1]; /* the water body of the first dock */
+  for (let k = 0; k < q.length && q.length < 6000; k++) for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = (q[k] % W) + ax, y = ((q[k] / W) | 0) + ay; if (x < 0 || y < 0 || x >= W || y >= H) continue; const j = y * W + x; if (!sea.has(j) && tiles[j] === 'a') { sea.add(j); q.push(j); } }
+  const x1 = d1 % W, y1 = (d1 / W) | 0;
+  const cands = [...sea].filter(j => j !== d1 && Math.abs((j % W) - x1) + Math.abs(((j / W) | 0) - y1) >= 5 && Math.hypot((j % W) - cx, ((j / W) | 0) - cy) < c.radius + 14).sort((a, b) => Math.hypot((a % W) - cx, ((a / W) | 0) - cy) - Math.hypot((b % W) - cx, ((b / W) | 0) - cy));
+  let dock = -1, path: number[] = [];
+  for (const best of cands.slice(0, 60)) { /* walk from the centre toward the water; the dock is the first sea tile met, and it must not touch the first dock */
+    let x = cx, y = cy; const bx = best % W, by = (best / W) | 0; const pth: number[] = [];
+    for (let n = 0; n < 200; n++) { if (Math.abs(bx - x) >= Math.abs(by - y)) x += Math.sign(bx - x); else y += Math.sign(by - y); const i = y * W + x, ch = tiles[i]; if (ch === 'a') { if (Math.abs(x - x1) + Math.abs(y - y1) >= 5 && sea.has(i)) { dock = i; path = pth; } break; } pth.push(i); if (x === bx && y === by) break; }
+    if (dock >= 0) break;
+  }
+  if (dock < 0) return;
+  for (const i of path) if ('gftm'.includes(tiles[i])) tiles[i] = 's';
+  tiles[dock] = 'p'; c.rawDock = dock; s.world = { ...w, tiles: tiles.join(''), rev: (w.rev ?? 0) + 1 };
+}
+/** Every port keeps 4 different goods; a good is replaced when it sells out or has been stored for a year. The metropolis keeps 4 raw materials and 4 manufactured goods. */
+/** Rural houses: farmsteads scattered over the countryside beside roads, away from the cities. Placed once per map (older maps get them when first seen). */
+function ensureFarmsteads(s: GameState) {
+  const w = s.world; if (!w || s.farmsteads) return; s.farmsteads = true;
+  const W = w.w, H = w.h, tiles = w.tiles.split(''); const busy = new Set<number>(); for (const b of Object.values(s.buildings)) { busy.add(b.idx); for (const e of b.expand ?? []) busy.add(e); }
+  for (const k of Object.keys(s.lots ?? {})) busy.add(+k.split(':')[1]);
+  const urban = (j: number) => 'ulshwp'.includes(tiles[j]); let count = 0;
+  for (let i = 0; i < tiles.length; i++) {
+    if ((tiles[i] !== 'f' && tiles[i] !== 'g') || busy.has(i)) continue; const x = i % W, y = (i / W) | 0; let road = false, near = false;
+    for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const j = Y * W + X; if (urban(j) || tiles[j] === 'n') { near = true; break; } if (Math.abs(dx) + Math.abs(dy) === 1 && tiles[j] === 'r') road = true; }
+    if (near || !road || rnd(s) > 0.18) continue; tiles[i] = 'n'; count++;
+  }
+  if (count) s.world = { ...w, tiles: tiles.join(''), rev: (w.rev ?? 0) + 1 };
+}
 export function refreshHarbours(s: GameState) {
+  ensureRawDock(s); ensureFarmsteads(s);
   for (const c of s.cities) {
     if (!c.port) continue;
     const list = c.harbour ?? (c.harbour = []);
-    while (list.length < HARBOUR_SLOTS) list.push(newHarbourGood(s, list.map(g => g.product), s.turn - Math.floor(rr(s, 0, 9))));
-    list.forEach((g, i) => { if (g.qty <= 0.5 || s.turn - g.since >= HARBOUR_LIFE) list[i] = newHarbourGood(s, list.map(x => x.product), s.turn); });
+    const groups: (undefined | 'raw' | 'man')[] = c.id === 0 ? ['raw', 'man'] : [undefined];
+    for (const gr of groups) {
+      const mine = (g: HarbourGood) => !gr || (gr === 'raw') === isRawGood(g.product);
+      while (list.filter(mine).length < HARBOUR_SLOTS) list.push(newHarbourGood(s, list.map(g => g.product), s.turn - Math.floor(rr(s, 0, 9)), gr));
+      list.forEach((g, i) => { if (mine(g) && (g.qty <= 0.5 || s.turn - g.since >= HARBOUR_LIFE)) list[i] = newHarbourGood(s, list.map(x => x.product), s.turn, gr); });
+    }
+    if (c.id === 0) list.sort((a, b) => +!isRawGood(a.product) - +!isRawGood(b.product) || PRODUCTS[a.product].name.localeCompare(PRODUCTS[b.product].name));
   }
+  /* consultants' searches: the oldest good of that dock is replaced by the wanted one, a little cheaper when the consultant is good */
+  const m = s.cities[0];
+  for (const o of s.supplyOrders ?? []) {
+    const co = s.companies.find(x => x.id === o.company); if (!co || !m?.port) continue; const list = m.harbour ?? (m.harbour = []);
+    if (list.some(g => g.product === o.product && g.qty > 0.5)) { co.cash += CFG.SUPPLY_SEARCH_FEE; co.news.push({ turn: s.turn, text: `${PRODUCTS[o.product].name} is already in stock at the harbour of ${m.name}; your search fee was refunded.` }); continue; }
+    const adv = (co.staff ?? []).find(x => x.kind === 'advisor' && x.spec === 'production'); const raw = isRawGood(o.product);
+    const cand = list.map((g, i) => ({ g, i })).filter(x => isRawGood(x.g.product) === raw).sort((a, b) => a.g.since - b.g.since)[0];
+    const ng = newHarbourGood(s, [], s.turn, undefined, o.product, (adv?.skill ?? 0) * 0.004);
+    if (cand) list[cand.i] = ng; else list.push(ng);
+    co.news.push({ turn: s.turn, text: `Your consultant found a supplier: ${PRODUCTS[o.product].name} now arrives at the ${raw ? 'raw materials' : 'manufactured goods'} dock of ${m.name}.` });
+  }
+  s.supplyOrders = [];
 }
 
 function acquire(s: GameState, buyer: Building, product: ProductId, qty: number, source: string): Acquired {
@@ -1755,22 +1826,32 @@ function recordSales(s: GameState) {
   }
   for (const k of Object.keys(dem)) delete dem[k];
 }
-/** What downtown (index 0) and suburban (index 1) shoppers buy, relative to the average: offices and flats downtown, families with cars and gardens in the suburbs. */
-export const TASTE: Partial<Record<ProductId, [number, number]>> = {
-  clothing: [1.4, 0.8], shoes: [1.3, 0.85], phones: [1.4, 0.8], computers: [1.3, 0.85], pastry: [1.35, 0.85], pharma: [1.15, 0.9], hygiene: [1.1, 0.95], tvs: [1.0, 1.0],
-  furniture: [0.65, 1.3], appliances: [0.7, 1.25], cars: [0.55, 1.4], fuel: [0.6, 1.35], cleaning: [0.8, 1.15], bread: [0.9, 1.08], meat: [0.85, 1.12], dairy: [0.9, 1.08], beverages: [1.1, 0.95], alcohol: [1.25, 0.88], machinery: [0.5, 1.25], ultrafood: [0.9, 1.1], canned: [0.95, 1.05],
+/** The five kinds of neighbourhood people live in. Every tile with inhabitants belongs to one and buys goods according to TASTE. */
+export const TIERS = ['rural', 'town', 'suburban', 'urban', 'luxury'] as const;
+export type Tier = typeof TIERS[number];
+export const TIER_NAME: Record<Tier, string> = { rural: 'Rural', town: 'Town', suburban: 'Suburban', urban: 'Urban', luxury: 'Luxury' };
+/** Tier of a terrain tile: farms and countryside (rural), small towns, suburbs, downtown / town hall (urban) and the luxury quarter; null where nobody lives. */
+export const TIER_OF: Record<string, number> = { n: 0, w: 1, s: 2, u: 3, h: 3, l: 4 };
+/** What every kind of neighbourhood buys, relative to the average (1 = average): [rural, town, suburban, urban, luxury].
+ *  The countryside and small towns burn fuel and eat plain food, suburbs furnish houses and drive cars, downtown buys technology and fashion, the luxury quarter the expensive things. */
+export const TASTE: Partial<Record<ProductId, number[]>> = {
+  clothing: [0.7, 0.8, 0.8, 1.4, 1.5], shoes: [0.75, 0.85, 0.85, 1.3, 1.4], phones: [0.5, 0.7, 0.8, 1.4, 1.6], computers: [0.5, 0.7, 0.85, 1.4, 1.5], pastry: [0.7, 0.8, 0.85, 1.35, 1.5],
+  pharma: [1, 1, 0.9, 1.15, 1.2], hygiene: [0.9, 0.95, 0.95, 1.1, 1.2], tvs: [0.6, 0.8, 1, 1.3, 1.5], furniture: [0.7, 1, 1.4, 0.65, 0.9], appliances: [0.8, 1, 1.3, 0.7, 1],
+  cars: [0.9, 1, 1.5, 0.55, 1.1], fuel: [1.8, 1.5, 1.35, 0.6, 0.6], cleaning: [1, 1.1, 1.15, 0.8, 0.7], bread: [1.15, 1.1, 1.08, 0.9, 0.8], meat: [1.15, 1.1, 1.12, 0.85, 0.8],
+  dairy: [1.1, 1.1, 1.08, 0.9, 0.85], beverages: [0.9, 0.9, 0.95, 1.1, 1.1], alcohol: [0.8, 0.85, 0.88, 1.25, 1.6], machinery: [1.3, 1.2, 1.25, 0.5, 0.3], ultrafood: [1, 1.05, 1.1, 0.9, 0.8], canned: [1.15, 1.1, 1.05, 0.95, 0.8],
 };
+const NO_TASTE = [1, 1, 1, 1, 1];
 const splitCache = new WeakMap<object, number[]>();
 /** The category a shop sells: that of the goods on its shelves (null while they are empty, so then it can start any category). A supermarket is exempt (it has its own list). */
 export const shopCategory = (b: { slots: StoreSlot[] }, except = -1): Category | null => { const sl = b.slots.find((x, i) => i !== except && x.product); return sl ? PRODUCTS[sl.product!].category : null; };
 /** What the people around a shop want: the monthly demand (in units) of every consumer good in the tiles the shop reaches, most demanded first. It is the demand the whole
  *  area has (all shops share it), from the people there, how rich the city is, the market's appetite for the good and the taste of downtown or suburb. */
 export function areaDemand(s: TileCtx & { market: Record<string, { demand: number }> }, b: { idx: number; super?: boolean; mall?: string | null }): { product: ProductId; demand: number }[] {
-  const W = s.world!.w, r = shopReach(b), x0 = b.idx % W, y0 = (b.idx / W) | 0; const T = urbanTiles(s); const out = new Map<ProductId, number>();
+  const W = s.world!.w, r = shopReach(b), x0 = b.idx % W, y0 = (b.idx / W) | 0; const T = demandTiles(s); const out = new Map<ProductId, number>();
   const season = (p: ProductId) => p === 'fuel' ? 1 + 0.1 * Math.sin(((s.turn ?? 0) % 12) / 12 * 2 * Math.PI) : 1;
   for (const city of s.cities) for (const t of T[city.id] ?? []) {
     if (Math.abs(t.idx % W - x0) > r || Math.abs(((t.idx / W) | 0) - y0) > r) continue; const pop = tilePop(s, t.idx); if (pop <= 0) continue;
-    for (const p of PRODUCT_LIST) { if (p.kind !== 'consumer') continue; const lux = p.basePrice > CFG.LUXURY_PRICE ? CFG.WEALTH_EXP_LUX : CFG.WEALTH_EXP_BASIC; const taste = TASTE[p.id] ?? [1, 1];
+    for (const p of PRODUCT_LIST) { if (p.kind !== 'consumer') continue; const lux = p.basePrice > CFG.LUXURY_PRICE ? CFG.WEALTH_EXP_LUX : CFG.WEALTH_EXP_BASIC; const taste = TASTE[p.id] ?? NO_TASTE;
       out.set(p.id, (out.get(p.id) ?? 0) + pop * (p.demandPerK! / 1000) * Math.pow(city.wealth, lux) * (s.market[p.id]?.demand ?? 1) * season(p.id) * taste[t.k]); }
   }
   return [...out].map(([product, demand]) => ({ product, demand })).sort((a, b2) => b2.demand - a.demand);
@@ -1799,6 +1880,13 @@ export function urbanTiles(s: TileCtx): { idx: number; k: 0 | 1 }[][] {
   tileCache.set(w, m); return m;
 }
 
+const demandCache = new WeakMap<object, { idx: number; k: number }[][]>();
+/** Every built-up tile with inhabitants (farmstead, town, suburb, downtown, luxury), by city, with its tier (index in TIERS). */
+export function demandTiles(s: TileCtx): { idx: number; k: number }[][] {
+  const w = s.world!; let m = demandCache.get(w); if (m) return m; m = s.cities.map(() => []);
+  for (let i = 0; i < w.tiles.length; i++) { const k = TIER_OF[w.tiles[i]]; if (k === undefined) continue; /* only built-up tiles have people: no forest, field, grass or mountain */ m[nearestCity(s.cities, i)].push({ idx: i, k }); }
+  demandCache.set(w, m); return m;
+}
 /** Cities grow on goods: a tile grows when the shops that reach it actually sell its people their everyday products (and luxuries for the top tier),
  *  and when there is production (work) nearby. Bought from the generic market (imports) does not count: only real shops do. */
 export const GROW_BASIC: ProductId[] = ['bread', 'dairy', 'meat', 'hygiene', 'furniture', 'clothing'];
@@ -1833,8 +1921,18 @@ function tileNeedScore(s: TileCtx & { served?: Record<string, number[]> }, idx: 
   const basic = fillOf(sv.slice(0, GROW_BASIC.length)), lux = fillOf(sv.slice(GROW_BASIC.length)), air = 1 - Math.min(1, poll / 0.9), wealthN = clamp((city.wealth - 0.6) / 0.9, 0, 1);
   return { score: basic, basic, lux, air, wealthN };
 }
+/** A suburb exists only around a city: it must touch downtown (or the town hall) or another suburb that does. Any other suburb tile is turned into a town tile; returns how many. */
+export function fixSuburbs(tiles: string[], W: number, H: number): number {
+  const ok = new Uint8Array(tiles.length), q: number[] = [];
+  for (let i = 0; i < tiles.length; i++) if (tiles[i] === 'u' || tiles[i] === 'l' || tiles[i] === 'h') { ok[i] = 1; q.push(i); }
+  for (let k = 0; k < q.length; k++) { const x = q[k] % W, y = (q[k] / W) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const j = Y * W + X; if (!ok[j] && tiles[j] === 's') { ok[j] = 1; q.push(j); } } }
+  let n = 0; for (let i = 0; i < tiles.length; i++) if (tiles[i] === 's' && !ok[i]) { tiles[i] = 'w'; n++; }
+  return n;
+}
 function growCities(s: GameState) {
   const w = s.world; if (!w) return; const W = w.w, H = w.h; const tiles = [...w.tiles]; const ctx = s as unknown as TileCtx; const poll = pollutionField(ctx); const rm = railMap(ctx);
+  const lone = fixSuburbs(tiles, W, H); /* older maps may have suburbs cut off from every city */
   const occupied = new Set<number>(), fixed = new Set<number>(); const prods = producersOf(s);
   for (const b of Object.values(s.buildings)) { occupied.add(b.idx); for (const e of b.expand ?? []) occupied.add(e); if (b.type === 'factory' || b.building) fixed.add(b.idx); }
   for (const v of s.vacant ?? []) { occupied.add(v.idx); fixed.add(v.idx); }
@@ -1845,7 +1943,7 @@ function growCities(s: GameState) {
   const memo = new Map<number, ReturnType<typeof tileNeedScore> & { bonus: number }>();
   const need = (i: number) => { let g = memo.get(i); if (!g) memo.set(i, g = { ...tileNeedScore(s, i, poll[i]), bonus: prodBonus(prodNear(w, prods, i)) }); return g; };
   const score: Record<string, number> = {};
-  let roads: number[][] | null = null; let changed = false;
+  let roads: number[][] | null = null; let changed = lone > 0;
   for (const c of s.cities) {
     const mine = lists[c.id]; if (!mine.length) continue; const weight = mine.reduce((n, i) => n + (URBAN_W[tiles[i]] ?? 1), 0);
     for (const i of mine) score[i] = Math.round(need(i).score * 100);
@@ -1864,12 +1962,12 @@ function growCities(s: GameState) {
       if (t != null) { tiles[t] = 's'; n.exp++; return false; }
       if (c.town || fixed.has(i)) return false; tiles[i] = 'u'; n.down++; return false;
     }, 'exp');
-    pick(mine.filter(i => tiles[i] === 'w' && !fixed.has(i) && need(i).score >= GROW.down && nbr8(i).filter(j => 'wsulh'.includes(tiles[j])).length >= 2), Math.ceil(B * 0.8), 0.3, i => { tiles[i] = 's'; return true; }, 'town'); // a town that grew together with others becomes a suburb
+    pick(mine.filter(i => tiles[i] === 'w' && !fixed.has(i) && need(i).score >= GROW.down && nbr8(i).filter(j => 'wsulh'.includes(tiles[j])).length >= 2 && nbr8(i).some(j => 'sulh'.includes(tiles[j]))), Math.ceil(B * 0.8), 0.3, i => { tiles[i] = 's'; return true; }, 'town'); // a town that grew together with others becomes a suburb
     pick(mine.filter(i => tiles[i] !== 's' && need(i).score >= GROW.expand && nbr4(i).some(freeLand)), B, 0.35, i => { const t = shuffle(s, nbr4(i).filter(freeLand))[0]; if (t == null || nearestCity(s.cities, t) !== c.id) return false; tiles[t] = tiles[i] === 'w' ? 'w' : 's'; return true; }, 'exp'); // downtown and towns spread outwards
     if (c.wealth >= 0.75 && rnd(s) < GROW.roadChance) { // a new suburb beside a road near the city
       if (!roads) { roads = s.cities.map(() => []); for (let i = 0; i < tiles.length; i++) if (tiles[i] === 'r') roads[nearestCity(s.cities, i)].push(i); }
       const R = roads[c.id], reach = 8 + c.radius * 2, cx = c.x / WORLD_SCALE, cy = c.y / WORLD_SCALE;
-      for (let k = 0; k < 25 && R.length && !n.road; k++) { const r = R[Math.floor(rnd(s) * R.length)]; if (Math.hypot((r % W) - cx, ((r / W) | 0) - cy) > reach) continue; const t = shuffle(s, nbr4(r).filter(freeLand))[0]; if (t != null && nearestCity(s.cities, t) === c.id) { tiles[t] = 's'; n.road = 1; } }
+      for (let k = 0; k < 25 && R.length && !n.road; k++) { const r = R[Math.floor(rnd(s) * R.length)]; if (Math.hypot((r % W) - cx, ((r / W) | 0) - cy) > reach) continue; const t = shuffle(s, nbr4(r).filter(freeLand))[0]; if (t != null && nearestCity(s.cities, t) === c.id && nbr8(t).some(j => 'sulh'.includes(tiles[j]))) { tiles[t] = 's'; n.road = 1; } }
     }
     const added = n.exp + n.road + 2 * n.down + 2 * n.lux;
     if (added || n.town) changed = true;
@@ -1926,7 +2024,7 @@ function retail(s: GameState) {
   const served: Record<string, number[]> = {};
   const stores = Object.values(s.buildings).filter(b => b.type === 'store' && !idle(s, b) && !s.companies.find(c => c.id === b.owner)!.bankrupt);
   for (const b of stores) for (const sl of b.slots) sl.sold = sl.revenue = sl.lost = 0;
-  const tilesBy = urbanTiles(ctx);
+  const tilesBy = demandTiles(ctx);
   type E = { sl: StoreSlot; b: Building; price: number; attr: number; cap: number; sold: number; req: number; lost: number };
   for (const city of s.cities) {
     const T = tilesBy[city.id]; if (!T.length) continue;
@@ -1936,7 +2034,7 @@ function retail(s: GameState) {
     const local = [...new Set(reach.flat())];
     for (const p of PRODUCT_LIST) {
       if (p.kind !== 'consumer') continue;
-      const refP = retailRef(s, city.id, p.id); const lux = p.basePrice > CFG.LUXURY_PRICE ? CFG.WEALTH_EXP_LUX : CFG.WEALTH_EXP_BASIC; const taste = TASTE[p.id] ?? [1, 1];
+      const refP = retailRef(s, city.id, p.id); const lux = p.basePrice > CFG.LUXURY_PRICE ? CFG.WEALTH_EXP_LUX : CFG.WEALTH_EXP_BASIC; const taste = TASTE[p.id] ?? NO_TASTE;
       const f = p.demandPerK! / 1000 * Math.pow(city.wealth, lux) * s.market[p.id].demand * season(p.id);
       const es = new Map<number, E>();
       for (const k of local) {
@@ -1951,7 +2049,7 @@ function retail(s: GameState) {
       const g = gi.get(p.id);
       const rem = T.map((t, i) => {
         const d = pops[i] * f * taste[t.k]; dem[p.id] = (dem[p.id] ?? 0) + d;
-        if (g !== undefined) { const a = (served[t.idx] ??= new Array(2 * NG).fill(0)); a[NG + g] += d; }
+        if (g !== undefined && t.k > 0) { const a = (served[t.idx] ??= new Array(2 * NG).fill(0)); a[NG + g] += d; }
         const rs = reach[i].map(k => es.get(k)).filter((e): e is E => !!e);
         const sumA = rs.reduce((x, e) => x + e.attr, npcAttr), avgP = rs.reduce((x, e) => x + e.price * e.attr, npcPrice * npcAttr) / sumA;
         return d * clamp(Math.pow(refP / avgP, 1.2), 0.25, 1.8);
@@ -1967,7 +2065,7 @@ function retail(s: GameState) {
           if (rem[i] <= 0.01) return; const tot = act[i].reduce((x, e) => x + e.attr, npcAttr); let got = 0;
           for (const e of act[i]) got += rem[i] * e.attr / tot * (ratio.get(e) ?? 0);
           const npc = rem[i] * npcAttr / tot; npcSold += npc; rem[i] -= got + npc;
-          if (g !== undefined && got > 0) served[t.idx][g] += got;
+          if (g !== undefined && got > 0 && t.k > 0) served[t.idx][g] += got;
         });
       }
       const sh = (s.sales!.local[p.id] ??= {}); sh.npc = (sh.npc ?? 0) + npcSold;

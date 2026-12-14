@@ -71,22 +71,28 @@ const travelCost = (ch: string) => ({ g: 1, f: 1, t: 1.6, o: 1, e: 2.5, m: 3, r:
 
 /** Generates the world, places s.cities on it (x,y,port,radius), carves roads, computes s.dist. */
 export function buildWorld(s: GameState) {
-  const elev = fbm(s, WW, WH, 70, 5), moist = fbm(s, WW, WH, 32, 3), detail = fbm(s, WW, WH, 8, 2), cityN = fbm(s, WW, WH, 4, 2);
+  const M = s.settings.map ?? {}; const lim = (v: number | undefined, def: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
+  const SEA = lim(M.sea, 0.4, 0.15, 0.7), MOUNT = lim(M.mountains, 0.035, 0, 0.15), FOREST = lim(M.forest, 0.5, 0, 1), FARM = lim(M.farmland, 0.5, 0, 1), EDGE = lim(M.edge, 0.3, 0, 1), SCALE = Math.round(lim(M.scale, 70, 25, 160)), COAST = lim(M.coastal, 0.5, 0, 1);
+  const forestAt = 0.56 + (0.5 - FOREST) * 0.3, farmAt = 0.5 + (FARM - 0.5) * 0.3;
+  /* a drawn height map replaces the generated land shape (and there is no sinking edge: the drawing already has its own coast) */
+  let drawn: Float32Array | null = null;
+  if (typeof M.height === 'string') { try { const bin = atob(M.height); if (bin.length === WW * WH) { drawn = new Float32Array(WW * WH); for (let i = 0; i < drawn.length; i++) drawn[i] = bin.charCodeAt(i) / 255 + (rnd(s) - 0.5) * 0.004; } /* a little noise, so flat black or white areas do not tie at the sea line */ } catch { /* not valid: ignore */ } }
+  const elev = drawn ?? fbm(s, WW, WH, SCALE, 5), moist = fbm(s, WW, WH, 32, 3), detail = fbm(s, WW, WH, 8, 2), cityN = fbm(s, WW, WH, 4, 2);
   const e = new Float32Array(WW * WH);
   for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) {
     const dx = (x - WW / 2) / (WW / 2), dy = (y - WH / 2) / (WH / 2);
-    e[y * WW + x] = elev[y * WW + x] - 0.3 * (dx * dx + dy * dy);
+    e[y * WW + x] = elev[y * WW + x] - (drawn ? 0 : EDGE) * (dx * dx + dy * dy);
   }
   const sorted = [...e].sort((a, b) => a - b);
-  const sea = sorted[Math.floor(sorted.length * 0.4)], shallow = sea - 0.05;
-  const mount = sorted[Math.floor(sorted.length * 0.965)];
+  const sea = sorted[Math.floor(sorted.length * SEA)], shallow = drawn ? sorted[Math.floor(sorted.length * SEA * 0.5)] : sea - 0.05; /* a drawn map: the darker half of the water is deep sea */
+  const mount = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * (1 - MOUNT)))];
   const tiles: string[] = new Array(WW * WH);
   for (let i = 0; i < tiles.length; i++) {
     const v = e[i];
     if (v < shallow) tiles[i] = 'd'; else if (v < sea) tiles[i] = 'a';
     else if (v >= mount) tiles[i] = 'm';
-    else if (moist[i] > 0.56 && detail[i] > 0.4) tiles[i] = 't';
-    else if (moist[i] < 0.5 && detail[i] > 0.42) tiles[i] = 'f';
+    else if (moist[i] > forestAt && detail[i] > 0.4) tiles[i] = 't';
+    else if (moist[i] < farmAt && detail[i] > 0.42) tiles[i] = 'f';
     else tiles[i] = detail[i] > 0.58 ? 'f' : 'g';
   }
   // scarce resources: oil (flat land) and ore (inside hills/mountains) come in a few clusters of different sizes
@@ -139,6 +145,9 @@ export function buildWorld(s: GameState) {
   const okForCity = (ch: string) => 'gft'.includes(ch);
   const nearSea = (x: number, y: number, r: number) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < WW && yy < WH && tiles[yy * WW + xx] === 'a' && ext[yy * WW + xx]) return true; } return false; };
 
+  /* tiles painted by hand (land and sea); painted water counts as open sea */
+  const paintList = Array.isArray(M.paint) ? M.paint : [];
+  for (const [i, ch] of paintList) if (i >= 0 && i < tiles.length && 'gftmad'.includes(ch)) { tiles[i] = ch; ext[i] = 'ad'.includes(ch) ? 1 : 0; }
   // --- choose city sites
   const cities = s.cities, placed: { x: number; y: number }[] = [];
   const cand: number[] = [];
@@ -148,15 +157,28 @@ export function buildWorld(s: GameState) {
     if (ok) cand.push(i);
   }
   for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rnd(s) * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
-  const coastalWanted = Math.max(2, Math.ceil(cities.filter(c => !c.town).length / 2));
+  /* coastal sites: a land tile right on the open sea (water within 2 tiles) with plenty of land behind it; port cities start here and grow outward from the shore */
+  const coast: number[] = [];
+  for (let y = 8; y < WH - 8; y++) for (let x = 8; x < WW - 8; x++) {
+    const i = y * WW + x; if (!okForCity(tiles[i]) || !nearSea(x, y, 2)) continue;
+    let land = 0; for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) if (isLand(tiles[(y + dy) * WW + x + dx])) land++;
+    if (land >= 45) coast.push(i);
+  }
+  for (let i = coast.length - 1; i > 0; i--) { const j = Math.floor(rnd(s) * (i + 1)); [coast[i], coast[j]] = [coast[j], coast[i]]; }
+  const coastalWanted = Math.max(1, Math.ceil(cities.filter(c => !c.town).length * COAST));
   const centers: number[] = [];
+  /* cities placed by hand: the nearest buildable tile to the chosen spot; the automatic ones keep their distance from them */
+  const hand = new Map<number, number>();
+  for (const c of cities) if (c.fixed) {
+    let best = -1; for (let r = 0; r <= 9 && best < 0; r++) for (let dy = -r; dy <= r && best < 0; dy++) for (let dx = -r; dx <= r; dx++) { const x = c.fixed.x + dx, y = c.fixed.y + dy; if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || x < 3 || y < 3 || x >= WW - 3 || y >= WH - 3) continue; if (okForCity(tiles[y * WW + x])) { best = y * WW + x; break; } }
+    if (best >= 0) { hand.set(c.id, best); placed.push({ x: best % WW, y: (best / WW) | 0 }); }
+  }
   for (const city of cities) {
-    let minD = city.town ? 26 : 70, chosen = -1;
-    while (chosen < 0 && minD > (city.town ? 7 : 12)) {
-      for (const c of cand) {
+    let minD = city.town ? 26 : 70, chosen = hand.get(city.id) ?? -1; const byHand = chosen >= 0; if (byHand) placed.splice(placed.findIndex(p => p.x === chosen % WW && p.y === ((chosen / WW) | 0)), 1);
+    while (!byHand && chosen < 0 && minD > (city.town ? 7 : 12)) {
+      for (const c of (!city.town && city.id < coastalWanted && coast.length ? coast : cand)) {
         const x = c % WW, y = (c / WW) | 0;
         if (placed.some(p => Math.hypot(p.x - x, p.y - y) < minD)) continue;
-        if (!city.town && city.id < coastalWanted && !nearSea(x, y, 6)) continue;
         chosen = c; break;
       }
       if (chosen < 0) minD -= 6;
@@ -181,7 +203,7 @@ export function buildWorld(s: GameState) {
       const i = yy * WW + xx; if (tiles[i] !== 'a' || !ext[i]) continue;
       const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; }
     }
-    if (best >= 0 && (city.town || (city.id !== 0 && Math.sqrt(bd) > city.radius + 4))) best = -1; // city 0 is the metropolis: it always gets a harbour; // towns have no port; sea too far away: inland city
+    if (best >= 0 && (city.town || (city.id !== 0 && Math.sqrt(bd) > city.radius + 2))) best = -1; // city 0 is the metropolis: it always gets a harbour; // towns have no port; sea too far away: inland city
     city.port = best >= 0;
     if (best >= 0) {
       // walk from the city centre toward the water (4-connected), turning the land into suburb tiles so the city really touches the sea
@@ -274,6 +296,8 @@ export function buildWorld(s: GameState) {
     };
     hide('m', [8, 6, 5, 4], 'e', () => true, 6); hide('m', [6, 5, 4], 'c', () => true, 6); hide('m', [4, 3, 2], 'x', () => true, 6); hide('g', [6, 5, 4], 'v', i => farO(i) && !railTiles.has(i), 7);
     hide('gft', [9, 7, 5], 'o', i => farO(i) && !railTiles.has(i), 8); hide('a', [6, 5, 4], 'k', () => true, 8); } // roads are 'r' tiles, which the clusters never overwrite
+  /* resources painted by hand go on matching land (offshore oil on shallow sea), after everything else so they are not cleared */
+  for (const [i, ch] of paintList) if (i >= 0 && i < tiles.length && 'oecxvk'.includes(ch) && (ch === 'k' ? tiles[i] === 'a' : 'gftmoecxv'.includes(tiles[i]))) tiles[i] = ch;
   // --- travel distance matrix (roads fast, ferries across sea)
   s.dist = cities.map(() => cities.map(() => 0));
   cities.forEach((_, a) => { const { dist } = dijkstra(tiles, centers[a], travelCost); cities.forEach((__, b) => { s.dist![a][b] = a === b ? 15 : Math.round(dist[centers[b]] * WORLD_SCALE); }); });

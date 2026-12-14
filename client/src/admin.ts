@@ -1,6 +1,8 @@
 import { h, toast, asset, langButton } from './util.js';
 import { adminApi } from './api.js';
 import { economyPanel } from './adminconfig.js';
+import { PRODUCT_LIST, PRODUCTS } from '../../shared/data.js';
+import { createMapEditor } from './mapeditor.js';
 
 let token = sessionStorage.getItem('capital.admin') ?? '';
 let adminTab: 'games' | 'economy' = sessionStorage.getItem('capital.adminTab') === 'economy' ? 'economy' : 'games';
@@ -19,7 +21,15 @@ function loginScreen() {
 }
 
 const CITY_SIZES: [string, number][] = [['Tiny (×0.4)', 0.4], ['Small (×0.65)', 0.65], ['Medium (×1)', 1], ['Large (×1.5)', 1.5], ['Huge (×2.2)', 2.2], ['Giant (×3)', 3]];
-const field = (label: string, input: HTMLElement, hint = '') => [h('label', { class: 'muted' }, label), h('div', null, input, hint && h('span', { class: 'note', style: 'margin-left:8px' }, hint))];
+/** A labelled setting; its hint is not printed but shown in the help line when the pointer or focus is on it. */
+const field = (label: string, input: HTMLElement, hint = '') => [h('label', { class: 'muted', 'data-help': hint }, label), h('div', { 'data-help': hint }, input)];
+let ME: ReturnType<typeof createMapEditor> | null = null;
+/** The help line: it shows the hint of whatever setting the pointer or the keyboard focus is on. */
+const DEFAULT_HELP = 'Move the pointer over a setting to see what it does.';
+const helpBar = h('div', { class: 'helpbar' }, DEFAULT_HELP);
+const showHelp = (e: Event) => { const el = (e.target as HTMLElement).closest?.('[data-help]') as HTMLElement | null; helpBar.textContent = el?.getAttribute('data-help') || DEFAULT_HELP; };
+document.addEventListener('mouseover', showHelp); document.addEventListener('focusin', showHelp);
+
 
 const KIND: Record<string, string> = { idea: '💡 Idea', balance: '⚖ Balance', bug: '🐞 Broken', other: 'Other' };
 function suggestionsPanel(list: Awaited<ReturnType<typeof api.suggestions>>): HTMLElement {
@@ -29,13 +39,16 @@ function suggestionsPanel(list: Awaited<ReturnType<typeof api.suggestions>>): HT
         h('button', { class: 'mini', onclick: async () => { await api.delSuggestion(x.id); panel(); } }, 'Done')),
       h('div', { style: 'white-space:pre-wrap' }, x.text))));
 }
+type CreateTab = 'game' | 'world' | 'goods' | 'players' | 'goal'; let createTab: CreateTab = 'game';
+const HITECH = PRODUCT_LIST.filter(p => p.research); const goodsIn: Record<string, HTMLInputElement> = {}; for (const p of HITECH) goodsIn[p.id] = h('input', { type: 'checkbox' }) as HTMLInputElement;
+let F: Record<string, HTMLElement> | null = null; /* the create form keeps what was typed when the panel redraws */
 async function panel() {
   let games: any[] = [];
   let sugg: Awaited<ReturnType<typeof api.suggestions>> = [];
   try { sugg = await api.suggestions(); } catch { /* older server */ }
   try { games = await api.list(); } catch (e: any) { token = ''; sessionStorage.removeItem('capital.admin'); toast(e.message, 'err'); return loginScreen(); }
 
-  const f = {
+  const f = (F ??= {
     name: h('input', { type: 'text', value: 'Friday Game', style: 'width:220px' }),
     gamePassword: h('input', { type: 'text', placeholder: '(none = open game)', style: 'width:220px' }),
     startCash: h('input', { type: 'number', value: 1000000, step: 100000 }),
@@ -52,24 +65,36 @@ async function panel() {
     events: h('input', { type: 'checkbox', checked: true }),
     starter: h('input', { type: 'checkbox', checked: true }),
     seed: h('input', { type: 'number', placeholder: 'random' }),
-  };
+    startTech: h('input', { type: 'number', value: 15, min: 0, max: 60 }),
+  });
+  const me = (ME ??= createMapEditor(api, { seed: f.seed as HTMLInputElement, cityCount: f.cityCount as HTMLInputElement, citySize: f.citySize as HTMLSelectElement }));
   const create = async () => {
     const body: any = {};
     for (const [k, el] of Object.entries(f)) body[k] = (el as HTMLInputElement).type === 'checkbox' ? (el as HTMLInputElement).checked : (el as HTMLInputElement).value;
-    try { await api.create(body); toast('Game created', 'ok'); panel(); } catch (e: any) { toast(e.message, 'err'); }
+    body.map = me.values(); body.unlocked = HITECH.filter(p => goodsIn[p.id].checked).map(p => p.id);
+    try { await api.create(body); toast('Game created', 'ok'); (f.seed as HTMLInputElement).value = ''; panel(); } catch (e: any) { toast(e.message, 'err'); }
   };
 
+  const kv = (...rows: HTMLElement[][]) => h('div', { class: 'kv', style: 'grid-template-columns:220px 1fr' }, ...rows.flat());
+  const sections: Record<CreateTab, () => HTMLElement> = {
+    game: () => kv(field('Game name', f.name), field('Join password', f.gamePassword, 'players need this to join'), field('Max players', f.maxPlayers),
+      field('AI companies', f.aiCompanies), field('AI skill', f.aiSkill, '0.5 easy … 1.5 hard'),
+      field('Auto-turn every (hours)', f.turnIntervalHours, '24 = one month per day'), field('Play turn when all ready', f.advanceWhenReady, 'otherwise wait for the timer'),
+      field('Random events', f.events, 'recessions, booms, disasters')),
+    world: () => me.el,
+    goods: () => h('div', { class: 'col', style: 'gap:8px' },
+      h('div', { class: 'row' }, h('button', { onclick: () => { for (const p of HITECH) goodsIn[p.id].checked = true; } }, 'All available'), h('button', { onclick: () => { for (const p of HITECH) goodsIn[p.id].checked = false; } }, 'All locked')),
+      h('table', { 'data-help': 'Hi-tech goods must be researched in an R&D lab before a company can make them. Tick the ones every company already knows from the first turn. All other goods are available from the start.' }, h('thead', null, h('tr', null, ['Good', 'Needs first', 'Research points', 'Available from the start'].map(x => h('th', null, x)))),
+        h('tbody', null, HITECH.map(p => h('tr', null, h('td', null, p.name), h('td', { class: 'muted' }, p.after ? PRODUCTS[p.after].name : '–'), h('td', { class: 'num' }, String(p.research)), h('td', null, goodsIn[p.id])))))),
+    players: () => kv(field('Starting cash ($)', f.startCash, 'every company, players and AI (AI get 50% more)'), field('Starter business', f.starter, 'new companies begin with a working farm, bakery and shop'),
+      field('Starting tech level', f.startTech, '0 - 60, usual 15: quality of what a new company makes')),
+    goal: () => kv(field('Net worth goal ($)', f.targetNetWorth, 'the first company to reach it wins; 0 = disabled'), field('Game length (months)', f.maxMonths, 'turns until the game ends'), field('Start year', f.startYear)),
+  };
+  const TAB_NAME: Record<CreateTab, string> = { game: 'Game', world: 'World', goods: 'Goods', players: 'Players', goal: 'Goal' };
   const createPanel = h('div', { class: 'panel' }, h('h2', null, 'Create new game'),
-    h('div', { class: 'kv', style: 'grid-template-columns:220px 1fr' },
-      ...field('Game name', f.name), ...field('Join password', f.gamePassword, 'players need this to join'),
-      ...field('Starting cash ($)', f.startCash), ...field('Start year', f.startYear),
-      ...field('Game length (months)', f.maxMonths, 'turns until the game ends'), ...field('Net worth goal ($)', f.targetNetWorth, '0 = disabled'),
-      ...field('AI companies', f.aiCompanies), ...field('AI skill', f.aiSkill, '0.5 easy … 1.5 hard'),
-      ...field('Cities', f.cityCount), ...field('City size', f.citySize, 'how many people live in the cities (and towns) at the start: the metropolis, cities and towns all scale'), ...field('Max players', f.maxPlayers),
-      ...field('Auto-turn every (hours)', f.turnIntervalHours, '24 = one month per day'),
-      ...field('Play turn when all ready', f.advanceWhenReady, 'otherwise wait for the timer'),
-      ...field('Random events', f.events), ...field('Starter business', f.starter, 'new companies begin with a working farm, bakery and shop'), ...field('Map seed', f.seed)),
-    h('div', { style: 'margin-top:12px' }, h('button', { class: 'primary', onclick: create }, 'Create game')));
+    h('div', { class: 'row', style: 'gap:4px;margin-bottom:8px' }, (Object.keys(TAB_NAME) as CreateTab[]).map(k => h('button', { class: 'tab' + (createTab === k ? ' active' : ''), onclick: () => { createTab = k; panel(); } }, TAB_NAME[k]))),
+    sections[createTab](),
+    h('div', { class: 'createbar' }, h('button', { class: 'primary', onclick: create }, 'Create game'), helpBar));
 
   const gameCard = (g: any) => {
     const left = g.nextTurnAt ? Math.max(0, g.nextTurnAt - Date.now()) : 0;

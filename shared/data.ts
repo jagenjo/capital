@@ -142,7 +142,7 @@ export const CONSUMER_PRODUCTS = PRODUCT_LIST.filter(p => p.kind === 'consumer')
 export type BuildingType = 'farm' | 'forest' | 'mine' | 'copper' | 'quarry' | 'rare' | 'phosmine' | 'oil' | 'factory' | 'store' | 'supermarket' | 'rd' | 'mall' | 'hq' | 'depot';
 // World tile types: d deep sea, a shallow sea, g grass, f farmland, t forest, m mountain,
 // o oil field, e ore deposit, r road, u downtown, s suburb, p port dock.
-export type Terrain = 'd' | 'a' | 'g' | 'f' | 't' | 'm' | 'o' | 'e' | 'c' | 'x' | 'r' | 'u' | 'l' | 's' | 'w' | 'p' | 'h' | 'i' | 'k' | 'y' | 'z' | 'j' | 'v';
+export type Terrain = 'd' | 'a' | 'g' | 'f' | 't' | 'm' | 'o' | 'e' | 'c' | 'x' | 'r' | 'u' | 'l' | 's' | 'w' | 'p' | 'h' | 'i' | 'k' | 'y' | 'z' | 'j' | 'v' | 'n';
 export const WORLD_W = 400, WORLD_H = 240;
 export const WORLD_SCALE = 2.5; // tile -> legacy map units used for travel distances
 
@@ -213,6 +213,7 @@ export const TERRAIN_INFO: Record<Terrain, { name: string; color: string; price:
   y: { name: 'Bank', color: '#8fa0b8', price: 0 },
   z: { name: 'Media house', color: '#b8a08f', price: 0 },
   j: { name: 'Stock exchange', color: '#9db8a0', price: 0 },
+  n: { name: 'Farmstead', color: '#c9b98a', price: 20000 },
 };
 
 /** Experience: the longer a farm or factory has been making a good, the better it gets at it: +0.5% output per month, up to +20% (40 months). */
@@ -320,11 +321,11 @@ export const PORTRAIT_COUNT = 256;
  *  `npm run atlas -- terrain --force` regenerates it from TERRAIN_PHOTO (overwrites hand-made art). */
 export const TERRAIN_PHOTO: Record<Terrain, string> = {
   u: 'urban.jpg', l: 'urban2.jpg', h: 'urban.jpg', s: 'suburb.jpg', w: 'suburb2.jpg', g: 'l_grass.jpg', f: 'f_farm.jpg', t: 'f_fore.jpg', m: 'l_hill2.jpg', e: 'f_mine.jpg', c: 'f_mine.jpg', x: 'f_mine.jpg', o: 'f_oil.jpg',
-  a: 'l_sea.jpg', d: 'l_sea2.jpg', r: 'l_grass2.jpg', p: 'f_sea2.jpg', i: 'l_grass2.jpg', k: 'f_oil.jpg', y: 'urban.jpg', z: 'urban.jpg', j: 'urban2.jpg', v: 'f_mine.jpg',
+  a: 'l_sea.jpg', d: 'l_sea2.jpg', r: 'l_grass2.jpg', p: 'f_sea2.jpg', i: 'l_grass2.jpg', k: 'f_oil.jpg', y: 'urban.jpg', z: 'urban.jpg', j: 'urban2.jpg', v: 'f_mine.jpg', n: 'f_farm.jpg',
 };
 export const TERRAIN_ATLAS = { cols: 8, rows: 8, cellW: 150, cellH: 120, file: 'atlas/terrain.png' } as const;
-export const TERRAIN_ORDER: Terrain[] = ['d', 'a', 'g', 'f', 't', 'm', 'o', 'e', 'c', 'x', 'l', 'u', 'r', 's', 'w', 'p', 'h', 'i', 'k', 'y', 'z', 'j', 'v']; // road = slot 12 (col 5, row 2): the highway photo
-export const TERRAIN_NAME_ONLY: Terrain[] = []; // every tile type has its picture in the atlas now
+export const TERRAIN_ORDER: Terrain[] = ['d', 'a', 'g', 'f', 't', 'm', 'o', 'e', 'c', 'x', 'l', 'u', 'r', 's', 'w', 'p', 'h', 'i', 'k', 'y', 'z', 'j', 'v', 'n']; // road = slot 12 (col 5, row 2): the highway photo
+export const TERRAIN_NAME_ONLY: Terrain[] = ['n']; // every tile type has its picture in the atlas now
 
 /** Works the base price and depth of every good out again from its ingredients, crew and output (after the config changed any of them). */
 export function repriceProducts() {

@@ -206,7 +206,7 @@ export function worldScreen(): HTMLElement {
 export function harbourTable(cityIds?: number[]): HTMLElement {
   const v = S.view!; const ports = v.cities.filter(c => c.port && (!cityIds || cityIds.includes(c.id)));
   return h('table', null, h('thead', null, h('tr', null, ['Harbour', 'Good', 'In stock', 'Price / unit', 'Refreshes'].map((x, i) => h('th', { class: i > 1 ? 'num' : '' }, x)))),
-    h('tbody', null, ports.flatMap(c => (c.harbour ?? []).map((g, i) => h('tr', null, h('td', null, i === 0 ? '⚓ ' + c.name : ''),
+    h('tbody', null, ports.flatMap(c => (c.harbour ?? []).map((g, i) => h('tr', null, h('td', null, c.id === 0 ? ((i === 0 || (c.harbour ?? [])[i - 1] && ((c.harbour ?? [])[i - 1].product && PRODUCTS[(c.harbour ?? [])[i - 1].product].kind === 'raw') !== (PRODUCTS[g.product].kind === 'raw')) ? '⚓ ' + c.name + (PRODUCTS[g.product].kind === 'raw' ? ' · raw materials dock' : ' · manufactured goods dock') : '') : i === 0 ? '⚓ ' + c.name : ''),
       h('td', null, prodImg(g.product, 30, 20, 'margin-right:6px'), PRODUCTS[g.product].name),
       h('td', { class: 'num' }, num(g.qty) + ' ' + PRODUCTS[g.product].unit), h('td', { class: 'num' }, money2(v.market[g.product].importPrice * g.mult)),
       h('td', { class: 'num muted' }, 'sold out or in ' + Math.max(0, 12 - (v.turn - g.since)) + ' mo'))))));

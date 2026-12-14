@@ -7,6 +7,7 @@ import type { Contract, Building, Card } from '../../shared/types.js';
 import { h, cashIn, money, money2, num, cls, toast } from './util.js';
 import { S, act, companyOf } from './state.js';
 import { api } from './api.js';
+import { CFG } from '../../shared/config.js';
 import { forecastSkill, forecastError } from '../../shared/desk.js';
 import { ADVISOR_SPECS } from '../../shared/engine.js';
 import { contractDoc, contractFolder, docOverlay, dateOfTurn, type FolderItem } from './contract.js';
@@ -35,6 +36,7 @@ export function deskScreen(): HTMLElement {
   return h('div', { class: 'col', style: 'gap:12px' },
     h('div', { class: 'grid2' }, decisionsPanel(), forecastPanel()),
     h('div', { class: 'grid2' }, ordersPanel(), contractsPanel()),
+    supplySearchPanel(),
     dealsPanel(), notesPanel());
 }
 
@@ -103,6 +105,23 @@ function forecastPanel(): HTMLElement {
     h('table', null, h('thead', null, h('tr', null, ['Facility', 'Produced', 'Sold', 'Revenue', 'Result'].map((x, i) => h('th', { class: i ? 'num' : '' }, x)))),
       h('tbody', null, f.buildings.map(b => h('tr', { class: 'clickable', title: b.note, onclick: () => { S.buildingId = b.id; S.sel = v.buildings.find(x => x.id === b.id)?.idx ?? null; S.tab = 'map'; S.render(); } },
         h('td', null, b.name + (b.idle ? ' (idle)' : '')), h('td', { class: 'num' }, num(b.produced)), h('td', { class: 'num' }, num(b.sold)), h('td', { class: 'num' }, money(b.revenue)), h('td', { class: 'num ' + cls(b.result) }, money(b.result)))))));
+}
+
+// ---------------------------------------------------------------- world supply search
+let searchProd: ProductId | '' = '';
+function supplySearchPanel(): HTMLElement {
+  const v = S.view!; const m = v.cities[0]; const fee = CFG.SUPPLY_SEARCH_FEE;
+  const adv = v.me.staff?.find(x => x.kind === 'advisor' && x.spec === 'production');
+  const pending = (v.supplyOrders ?? []).find(o => o.company === v.me.id);
+  const stocked = new Set((m.harbour ?? []).filter(g => g.qty > 0.5).map(g => g.product));
+  const list = PRODUCT_LIST.filter(p => !stocked.has(p.id));
+  if (!searchProd || !list.some(p => p.id === searchProd)) searchProd = list[0]?.id ?? '';
+  const sel = h('select', { onchange: (e: Event) => { searchProd = (e.target as HTMLSelectElement).value as ProductId; } }, list.map(p => h('option', { value: p.id, selected: p.id === searchProd }, p.name + (p.kind === 'raw' ? ' (raw)' : ''))));
+  return h('div', { class: 'panel col' }, h('h2', null, 'Search world supplies'),
+    h('div', { class: 'note' }, 'Your operations consultant looks for a foreign supplier. Next month the good you choose arrives at the harbour of ' + m.name + ' (raw materials dock or manufactured goods dock), replacing the oldest shipment there. A better consultant gets a slightly better price. Fee ' + money(fee) + '. Everyone can buy the shipment.'),
+    !adv ? h('div', { class: 'row' }, h('span', { class: 'muted' }, 'You need an operations consultant.'), h('button', { onclick: () => { S.tab = 'personnel'; S.render(); } }, 'Hire one (Personnel)'))
+      : pending ? h('div', { class: 'good' }, 'Searching for ' + PRODUCTS[pending.product].name + '; it arrives next month.')
+      : h('div', { class: 'row' }, adv.name + ':', sel, h('button', { class: 'primary', disabled: !searchProd, onclick: () => act({ type: 'searchSupply', product: searchProd as ProductId }) }, 'Search (' + money(fee) + ')')));
 }
 
 // ---------------------------------------------------------------- orders

@@ -117,8 +117,8 @@ export function areaLine(type: string, idx: number, prefix = true, expand?: numb
 /** Downtown vs suburban shoppers around a store: they want different products. */
 function shopperMix(idx: number): HTMLElement {
   const d = areaPopSplit(tileCtx(), { idx }); const pct = Math.round(d * 100);
-  const top = (k: 0 | 1) => (Object.entries(TASTE) as [ProductId, [number, number]][]).filter(([, t]) => t[k] > 1.05).sort((x, y) => y[1][k] - x[1][k]).slice(0, 4).map(([p]) => PRODUCTS[p].name.toLowerCase()).join(', ');
-  return h('div', { class: 'small' }, '🛍 Shoppers here: ', h('b', null, pct + '% downtown · ' + (100 - pct) + '% suburban'), h('span', { class: 'muted' }, ' — downtown buys more ' + top(0) + '; suburbs more ' + top(1) + '.'));
+  const top = (k: number) => (Object.entries(TASTE) as [ProductId, number[]][]).filter(([, t]) => t[k] > 1.05).sort((x, y) => y[1][k] - x[1][k]).slice(0, 4).map(([p]) => PRODUCTS[p].name.toLowerCase()).join(', ');
+  return h('div', { class: 'small' }, '🛍 Shoppers here: ', h('b', null, pct + '% downtown · ' + (100 - pct) + '% suburban'), h('span', { class: 'muted' }, ' — downtown buys more ' + top(3) + '; suburbs more ' + top(2) + '; the countryside more ' + top(0) + '.'));
 }
 const areaChip = (b: Building) => areaLine(b.type, b.idx, true, b.expand ?? []);
 let expSel: number | null = null;

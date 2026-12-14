@@ -49,7 +49,7 @@ export function productCard(id: ProductId, w = 460, shop?: { owner: string; city
 }
 
 /** What a rival's facility makes or sells, as resource cards (shown in the lower right panel): a shop's shelves with its own prices, a factory's product with its offer. */
-export function rivalProducts(o: { id: string; owner: string; city: number; product: ProductId | null; products?: ProductId[]; shelf?: { product: ProductId; price: number; q: number; qty: number }[] }): HTMLElement | null {
+export function rivalProducts(o: { id: string; owner: string; city: number; product: ProductId | null; products?: ProductId[]; open?: Record<string, number>; shelf?: { product: ProductId; price: number; q: number; qty: number }[] }): HTMLElement | null {
   const v = S.view!;
   if (o.shelf) return h('div', { class: 'col', style: 'gap:6px' }, h('div', { class: 'chartlabel' }, 'On the shelves'),
     o.shelf.length ? h('div', { class: 'col', style: 'gap:6px' }, o.shelf.map(x => productCard(x.product, 400, { owner: o.owner, city: o.city, price: x.price, q: x.q, qty: x.qty })))
@@ -58,7 +58,9 @@ export function rivalProducts(o: { id: string; owner: string; city: number; prod
   const list = [...new Set([...(o.product ? [o.product] : []), ...(o.products ?? [])])]; if (!list.length) return null;
   return h('div', { class: 'col', style: 'gap:6px' }, h('div', { class: 'chartlabel' }, list.length > 1 ? 'Produces (' + list.length + ' goods)' : 'Produces'), list.map(pr => {
     const ls = v.listings.filter(x => x.building.split('#')[0] === o.id && x.product === pr).sort((a, b) => a.price - b.price); const l = ls[0];
-    return productCard(pr, 400, l ? { owner: o.owner, city: o.city, price: l.price, q: l.q, qty: ls.reduce((n, x) => n + x.qty, 0) } : undefined); }));
+    const ask = o.open?.[pr];
+    return h('div', { class: 'col', style: 'gap:2px' }, productCard(pr, 400, l ? { owner: o.owner, city: o.city, price: l.price, q: l.q, qty: ls.reduce((n, x) => n + x.qty, 0) } : undefined),
+      ask != null ? h('div', { class: 'small good' }, '✔ Sold to everyone at ' + money2(ask) + (l ? '' : ' (none in stock right now)')) : h('div', { class: 'small muted' }, '✖ Not sold to everyone: it keeps this for itself, its contracts and its own shops.')); }));
 }
 
 /** SUPPLIES: to whom a facility provides goods: buildings that chose it as a source, supply contracts, and whether it sells to everyone / the world market. */

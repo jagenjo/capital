@@ -24,6 +24,7 @@ export const adminApi = (token: () => string) => ({
   list: () => call('GET', '/api/admin/games', undefined, { 'x-admin-token': token() }),
   suggestions: () => call('GET', '/api/admin/suggestions', undefined, { 'x-admin-token': token() }) as Promise<{ id: string; at: number; game: string; player: string; company: string; kind: string; text: string }[]>,
   delSuggestion: (id: string) => call('DELETE', '/api/admin/suggestions/' + id, undefined, { 'x-admin-token': token() }),
+  preview: (b: unknown) => call('POST', '/api/admin/preview', b, { 'x-admin-token': token() }) as Promise<{ w: number; h: number; tiles: string; seed: number; cities: { id: number; name: string; x: number; y: number; port: boolean; town: boolean; pop: number; radius: number }[] }>,
   create: (b: unknown) => call('POST', '/api/admin/games', b, { 'x-admin-token': token() }),
   patch: (id: string, b: unknown) => call('PATCH', `/api/admin/games/${id}`, b, { 'x-admin-token': token() }),
   turn: (id: string) => call('POST', `/api/admin/games/${id}/turn`, {}, { 'x-admin-token': token() }),
